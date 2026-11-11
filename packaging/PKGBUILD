@@ -1,0 +1,36 @@
+# Maintainer: Alen (Kosava)
+#
+# WavePlayer (C++/Qt6) — lokalni PKGBUILD, gradi iz radnog foldera repoa.
+#
+#   cd WavePlayer-cpp/packaging
+#   makepkg -si
+
+pkgname=waveplayer
+pkgver=2.0.0
+pkgrel=7
+pkgdesc="WavePlayer — moderan video plejer (C++/Qt6 + mpv)"
+arch=('x86_64')
+url="https://github.com/Kosava/WavePlayer"
+license=('MIT')
+depends=('qt6-base' 'mpv' 'libtorrent-rasterbar' 'zlib')
+optdepends=('yt-dlp: YouTube pretraga, playliste i puštanje'
+            'playerctl: upravljanje iz terminala preko MPRIS-a')
+makedepends=('cmake' 'boost')   # libtorrent zaglavlja koriste boost
+
+_src="$(realpath "${startdir}/..")"
+
+build() {
+    cmake -S "${_src}" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build build
+}
+
+check() {
+    ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+    if [[ -f "${_src}/LICENSE" ]]; then
+        install -Dm644 "${_src}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    fi
+}

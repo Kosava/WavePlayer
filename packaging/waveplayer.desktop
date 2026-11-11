@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=WavePlayer
+GenericName=Video Player
+GenericName[sr]=Video plejer
+Comment=Modern video player with subtitles, torrent streaming and plugins
+Comment[sr]=Moderan video plejer sa titlovima, torrent streamingom i pluginima
+Exec=waveplayer %U
+Icon=waveplayer
+Terminal=false
+Categories=AudioVideo;Video;Player;Qt;
+Keywords=video;player;movie;mpv;subtitles;torrent;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-flv;video/x-ms-wmv;video/mpeg;video/mp2t;video/3gpp;video/ogg;video/x-m4v;audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/mp4;audio/x-m4a;audio/x-mpegurl;application/x-bittorrent;x-scheme-handler/magnet;
+StartupWMClass=WavePlayer

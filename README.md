@@ -1,293 +1,76 @@
-# WavePlayer
+# WavePlayer (C++ / Qt6)
 
-Modern modular media player built with **Python, Qt6 and mpv**.
+C++/Qt6 port WavePlayer-a. Koristi isti `~/.config/WavePlayer/config.json` i `resume.json`
+kao Python verzija, pa se podešavanja i pozicije gledanja prenose.
 
-WavePlayer focuses on **performance, extensibility and clean architecture**.
-The project uses a **plugin-based system** that allows new features to be added without modifying the core player.
-
-It is designed as a **modern, extensible alternative to traditional media players**, with built-in support for streaming, subtitles, torrents and metadata plugins.
-
----
-
-# Features
-
-## Core Player
-
-* MPV powered playback engine
-* Hardware accelerated decoding
-* Smooth seeking
-* Playlist support
-* Resume playback
-* Modern Qt interface
-* Customizable themes
-
-## Subtitle System
-
-* Automatic subtitle loading
-* Subtitle search plugins
-* Multiple subtitle providers
-* Advanced subtitle styling
-* Language preferences
-* Subtitle synchronization tools
-
-## Streaming
-
-* YouTube streaming (via yt-dlp)
-* Torrent streaming (via libtorrent)
-* HTTP / network streams
-* Playlist streaming
-
-## Plugin System
-
-WavePlayer supports a **modular plugin architecture**.
-
-Plugins can provide:
-
-* subtitle search
-* metadata providers
-* streaming sources
-* UI extensions
-* tools
-
-Plugins are discovered and loaded dynamically at runtime.
-
-## Media Library
-
-Organize your movies and music with:
-
-* watch history
-* resume playback
-* automatic media scanning
-* series / episode detection
-* recently watched list
-
----
-
-# Architecture
-
-WavePlayer is designed with a **layered architecture** separating UI, core logic and plugins.
+## Build (Arch)
 
 ```
-WavePlayer
-│
-├── app.py
-│
-├── core
-│   ├── mpv_engine.py
-│   ├── torrent_engine.py
-│   ├── interfaces.py
-│   ├── config.py
-│   └── media_info.py
-│
-├── ui
-│   ├── main_window.py
-│   ├── video_widget.py
-│   ├── controls.py
-│   ├── overlay.py
-│   ├── playlist_panel.py
-│   └── settings_dialog.py
-│
-├── plugins
-│   ├── plugin_api.py
-│   ├── plugin_manager.py
-│   ├── subtitle_search.py
-│   ├── tmdb_metadata.py
-│   └── youtube_stream.py
-│
-└── requirements.txt
+sudo pacman -S --needed qt6-base mpv libtorrent-rasterbar cmake
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build        # self-check za Config i ResumeStore
+./build/waveplayer film.mkv
 ```
 
-### Core Layer
-
-Handles playback engines, torrent streaming and configuration.
-
-### UI Layer
-
-Qt-based interface for the player.
-
-### Plugin Layer
-
-Extends functionality without modifying the core application.
-
----
-
-# Requirements
-
-Python **3.10+**
-
-Required Python packages:
-
-* PyQt6
-* python-mpv
-* libtorrent
-* yt-dlp
-
-Install dependencies:
-
-```
-pip install -r requirements.txt
-```
-
----
-
-# System Dependencies
-
-### Debian / Ubuntu
-
-```
-sudo apt install mpv python3-libtorrent
-```
-
-### Arch Linux
-
-```
-sudo pacman -S mpv python-libtorrent
-```
-
-### Fedora
-
-```
-sudo dnf install mpv python3-libtorrent
-```
-
----
-
-# Running WavePlayer
-
-Run the player:
-
-```
-python app.py
-```
-
-Open a file directly:
-
-```
-python app.py movie.mkv
-```
-
----
-
-# Plugins
-
-Plugins are located in the `plugins/` directory.
-
-Each plugin must implement the `WavePlugin` interface.
-
-Example plugin types:
-
-| Type         | Description                   |
-| ------------ | ----------------------------- |
-| Subtitle     | Subtitle search and download  |
-| Metadata     | Movie / TV metadata providers |
-| Streaming    | Streaming sources             |
-| Tool         | Utility plugins               |
-| UI Extension | Additional interface features |
-
-WavePlayer loads plugins dynamically at startup.
-
----
-
-# Example Plugins
-
-Included plugins:
-
-### SubtitleSearch
-
-Search subtitles from multiple providers.
-
-### TMDb Metadata
-
-Fetch movie and TV metadata from TheMovieDB.
-
-### YouTube Streaming
-
-Play YouTube videos directly inside the player.
-
-### Media Library
-
-Organize and manage local media collections.
-
----
-
-# Configuration
-
-Configuration files are stored in:
-
-Linux
-
-```
-~/.config/WavePlayer/
-```
-
-The configuration file is:
-
-```
-config.json
-```
-
-This file stores:
-
-* player settings
-* subtitle preferences
-* plugin configuration
-* playback options
-* torrent settings
-
----
-
-# Roadmap
-
-Planned features:
-
-* plugin marketplace
-* torrent search plugins
-* Chromecast support
-* DLNA streaming
-* GPU shader support
-* improved media library interface
-* cross-platform packaging
-* plugin auto-updates
-
----
-
-# Contributing
-
-Contributions are welcome.
-
-You can contribute by:
-
-* writing plugins
-* fixing bugs
-* improving UI
-* improving documentation
-* testing new features
-
-Fork the repository and submit a pull request.
-
----
-
-# Development Goals
-
-WavePlayer aims to be:
-
-* modular
-* extensible
-* lightweight
-* developer-friendly
-
-The architecture also allows porting the backend to **C++ or Rust** while keeping the same plugin system.
-
----
-
-# License
-
-MIT License
-
-Copyright (c) 2026 WavePlayer
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction.
-
-See the LICENSE file for full details.
+Paket: `cd packaging && makepkg -si`
+
+## Faza 1 (urađeno)
+
+mpv embed, kontrole, playlist + M3U, OSD (volume/seek/info/naslov), teme (19),
+podešavanja, resume, single-instance, drag & drop, kontekst meni (titlovi, audio,
+video, brzina, screenshot), YouTube/HTTP linkovi preko mpv-a (yt-dlp).
+
+## Faza 2 (urađeno)
+
+Torrent streaming (libtorrent 2.x C++ API): magnet i .torrent, samo najveći video
+fajl, sequential + prioriteti/deadline-ovi prate poziciju, MP4 moov detekcija,
+buffer u seek baru, status overlay, seeding politika, obaveštenje pre prvog torrenta.
+
+## Faza 3 (urađeno)
+
+Pretraga titlova (OpenSubtitles.com/.org, Podnapisi, Subdl, Titlovi.com) sa hash
+pretragom i gzip/zip raspakivanjem, TMDb metapodaci (poster, backdrop, ocena,
+glumci). Ključevi i provajderi: Podešavanja → Dodaci. Ctrl+Shift+S = titlovi,
+meni → Dodaci → Metapodaci filma.
+
+## Faza 4 (urađeno)
+
+MPRIS 2.2 (medijski tasteri, panel widgeti, `playerctl -p waveplayer play-pause`),
+gamepad direktno preko evdev-a (bez SDL-a i bez niti, hotplug, mapiranje dugmadi u
+meni → Dodaci → Gamepad, auto-repeat za seek/volume), registar imenovanih akcija.
+Ako kontroler nije pronađen: `sudo usermod -aG input $USER`.
+
+## Faza 5 (urađeno)
+
+- **YouTube** (Ctrl+Y ili meni → Dodaci): pretraga, URL, playliste, izbor kvaliteta
+  (Audio Only … Best). Treba `yt-dlp`; mpv pušta preko njega.
+- **Medijska biblioteka** (meni → Dodaci): isti `plugins/media_library.json` kao Python
+  verzija; beleži puštanja i poziciju, kategorije Nedavno/Filmovi/Serije/Muzika/Omiljeno,
+  dodavanje foldera i ponovno skeniranje.
+- **`.so` plugini**: javni API `include/waveplugin.h` (instalira se u
+  `/usr/include/waveplayer/`). Plejer učitava `~/.config/WavePlayer/plugins/*.so`
+  i `/usr/lib/waveplayer/plugins/*.so`. Uključi/isključi: meni → Dodaci → Plugini
+  (`plugins.active.<ime>`, važi posle restarta). Primer: `examples/hello-plugin`
+  (gradi se i instalira uz plejer; isključi sa `-DWAVE_BUILD_EXAMPLE_PLUGIN=OFF`).
+
+Python plugini (`.py`) se ne učitavaju — C++ verzija zna samo za `.so`.
+
+## Struktura
+
+| Python | C++ |
+|---|---|
+| app.py | src/main.cpp |
+| core/mpv_engine.py + interfaces.py + ui/engine_bridge.py | src/mpvengine.* |
+| core/config.py | src/config.* |
+| core/resume_store.py | src/resumestore.* |
+| ui/themes.py + styles.py | resources/themes.json, resources/style.qss, src/themes.* |
+| core/torrent_engine.py | src/torrentengine.* (bez monitor niti — QTimer u GUI niti) |
+| plugins/subtitle_search.py | src/subtitlesearch.* + src/mediautil.* (testirano) |
+| plugins/tmdb_metadata.py | src/tmdb.* |
+| plugins/mpris_control.py | src/mpris.* |
+| plugins/gamepad_control.py | src/gamepad.* + src/gamepaddecoder.* (testirano) |
+| plugins/youtube_stream.py + ui/youtube_dialog.py | src/youtube.* (testirano) + src/youtubedialog.* |
+| plugins/media_library.py | src/medialibrary.* (testirano) + src/librarydialog.* |
+| core/plugin_api.py + plugin_manager.py | include/waveplugin.h + src/pluginmanager.* |
+| ui/* | src/*.cpp istog imena |

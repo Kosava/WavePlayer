@@ -1,0 +1,560 @@
+/* WavePlayer tema — {ime} se zamenjuje bojom teme, {rgba:ime} / {rgb:ime} konverzijom */
+
+/* === Glavni prozor === */
+QMainWindow {
+    background-color: {bg_primary};
+    border: none;
+}
+
+#centralFrame {
+    background-color: {bg_primary};
+    border: 1px solid {border};
+    border-radius: 8px;
+}
+
+/* === Title Bar === */
+#titleBar {
+    background-color: {bg_secondary};
+    border-bottom: 1px solid {border};
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}
+
+#titleIcon { font-size: 16px; }
+
+#titleLabel {
+    color: {text_primary};
+    font-size: 13px;
+    font-weight: 500;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#windowBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+#windowBtn:hover {
+    background-color: {bg_tertiary};
+    color: {text_accent};
+}
+
+#closeBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+#closeBtn:hover {
+    background-color: {close_hover};
+    color: #ffffff;
+}
+
+/* === Video Widget === */
+#videoWidget {
+    background-color: #000000;
+    border: none;
+}
+
+/* === Control Bar === */
+#controlBar {
+    background-color: rgba({rgb:bg_secondary}, 0.95);
+    border-top: 1px solid {border};
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
+
+/* === Slider-i === */
+QSlider::groove:horizontal {
+    border: none;
+    height: 4px;
+    background-color: {slider_groove};
+    border-radius: 2px;
+}
+
+QSlider::sub-page:horizontal {
+    background-color: {accent};
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    background-color: {slider_handle};
+    border: none;
+    width: 12px;
+    height: 12px;
+    margin: -4px 0;
+    border-radius: 6px;
+}
+
+QSlider::handle:horizontal:hover {
+    background-color: {accent};
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+
+/* Progress slider — custom painted, groove height samo za sizing */
+#progressSlider::groove:horizontal { height: 5px; background: transparent; }
+#progressSlider::sub-page:horizontal { background: transparent; }
+#progressSlider::add-page:horizontal { background: transparent; }
+#progressSlider::handle:horizontal {
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    background: transparent;
+    border: none;
+}
+
+/* Volume slider */
+#volumeSlider::groove:horizontal { height: 3px; }
+#volumeSlider::handle:horizontal {
+    width: 10px;
+    height: 10px;
+    margin: -4px 0;
+    border-radius: 5px;
+}
+
+/* === Dugmad === */
+#playPauseBtn {
+    background-color: {accent};
+    color: white;
+    border: none;
+    border-radius: 22px;
+    font-size: 16px;
+}
+#playPauseBtn:hover { background-color: {accent_hover}; }
+#playPauseBtn:pressed { background-color: {accent_pressed}; }
+
+#controlBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: none;
+    border-radius: 16px;
+    font-size: 14px;
+}
+#controlBtn:hover {
+    background-color: {rgba:accent_subtle};
+    color: {text_accent};
+}
+#controlBtn:checked {
+    background-color: {rgba:accent_subtle};
+    color: {accent};
+}
+
+#textBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: 1px solid {border_hover};
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: 'Consolas', 'SF Mono', monospace;
+}
+#textBtn:hover {
+    background-color: {rgba:accent_subtle};
+    color: {text_accent};
+    border-color: {text_muted};
+}
+
+/* === Vremenske oznake === */
+#timeLabel, #durationLabel {
+    color: {text_secondary};
+    font-size: 12px;
+    font-family: 'Consolas', 'SF Mono', monospace;
+}
+
+/* === Side Panel (Playlist) === */
+#sidePanel {
+    background-color: {bg_secondary};
+    border-left: 1px solid {border};
+}
+
+#panelHeader {
+    color: {text_primary};
+    font-size: 15px;
+    font-weight: bold;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#panelBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: 1px solid {border_hover};
+    border-radius: 4px;
+    font-size: 14px;
+}
+#panelBtn:hover {
+    background-color: {rgba:accent_subtle};
+    color: {text_accent};
+}
+
+#searchEdit {
+    background-color: {bg_input};
+    color: {text_primary};
+    border: 1px solid {bg_tertiary};
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+    selection-background-color: {accent};
+}
+#searchEdit:focus { border-color: {border_focus}; }
+
+#playlistWidget {
+    background-color: transparent;
+    color: {text_primary};
+    border: none;
+    outline: none;
+    font-size: 13px;
+}
+#playlistWidget::item {
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin-bottom: 2px;
+}
+#playlistWidget::item:selected {
+    background-color: {accent};
+    color: white;
+}
+#playlistWidget::item:hover:!selected { background-color: {bg_tertiary}; }
+
+#infoLabel {
+    color: {text_muted};
+    font-size: 11px;
+}
+
+/* === Tooltip === */
+QToolTip {
+    background-color: {tooltip_bg};
+    color: {text_primary};
+    border: 1px solid {border_hover};
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+/* === Settings Dialog === */
+#settingsDialog {
+    background-color: {bg_primary};
+    border: 1px solid {border};
+    border-radius: 12px;
+}
+
+#settingsDialog QLabel { color: {text_primary}; }
+#settingsDialog QTabWidget::pane { background-color: {bg_secondary}; border: 1px solid {border_hover}; border-radius: 6px; }
+#settingsDialog QTabBar::tab {
+    background-color: {bg_tertiary};
+    color: {text_secondary};
+    padding: 6px 14px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+}
+#settingsDialog QTabBar::tab:selected { background-color: {accent}; color: {text_accent}; }
+
+#settingsSidebar {
+    background-color: {bg_secondary};
+    border-right: 1px solid {border};
+    border-top-left-radius: 12px;
+    border-bottom-left-radius: 12px;
+}
+
+#settingsContent {
+    background-color: {bg_primary};
+    border-top-right-radius: 12px;
+    border-bottom-right-radius: 12px;
+}
+
+#settingsNavBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    text-align: left;
+    font-size: 13px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+#settingsNavBtn:hover {
+    background-color: {bg_tertiary};
+    color: {text_primary};
+}
+#settingsNavBtn:checked {
+    background-color: {rgba:accent_subtle};
+    color: {accent};
+    font-weight: bold;
+}
+
+#settingsSectionTitle {
+    color: {text_primary};
+    font-size: 18px;
+    font-weight: bold;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#settingsSectionDesc {
+    color: {text_muted};
+    font-size: 12px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#settingsGroup {
+    background-color: {bg_secondary};
+    border: 1px solid {border};
+    border-radius: 10px;
+    padding: 16px;
+}
+
+#settingsGroupTitle {
+    color: {text_primary};
+    font-size: 14px;
+    font-weight: 600;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#settingsLabel {
+    color: {text_primary};
+    font-size: 13px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#settingsSubLabel {
+    color: {text_muted};
+    font-size: 11px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#settingsValue {
+    color: {text_secondary};
+    font-size: 12px;
+    font-family: 'Consolas', 'SF Mono', monospace;
+}
+
+#settingsCombo {
+    background-color: {bg_input};
+    color: {text_primary};
+    border: 1px solid {border};
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    min-width: 160px;
+}
+#settingsCombo:hover { border-color: {border_hover}; }
+#settingsCombo::drop-down { border: none; width: 24px; }
+#settingsCombo QAbstractItemView {
+    background-color: {bg_secondary};
+    color: {text_primary};
+    border: 1px solid {border};
+    border-radius: 6px;
+    selection-background-color: {rgba:accent_subtle};
+    selection-color: {accent};
+    outline: none;
+}
+
+#settingsSpin {
+    background-color: {bg_input};
+    color: {text_primary};
+    border: 1px solid {border};
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+    min-width: 80px;
+}
+#settingsSpin:hover { border-color: {border_hover}; }
+
+QCheckBox {
+    color: {text_primary};
+    font-size: 13px;
+    spacing: 8px;
+}
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 2px solid {border_hover};
+    background-color: {bg_input};
+}
+QCheckBox::indicator:checked {
+    background-color: {accent};
+    border-color: {accent};
+}
+QCheckBox::indicator:hover { border-color: {accent}; }
+
+#themeCard {
+    background-color: {bg_secondary};
+    border: 2px solid {border};
+    border-radius: 10px;
+    padding: 8px;
+}
+#themeCard:hover { border-color: {border_hover}; }
+#themeCard[selected="true"] { border-color: {accent}; }
+
+#themeCardName {
+    color: {text_primary};
+    font-size: 11px;
+    font-weight: 600;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+QScrollBar:vertical {
+    background-color: {scrollbar_bg};
+    width: 8px;
+    border-radius: 4px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background-color: {scrollbar_handle};
+    border-radius: 4px;
+    min-height: 30px;
+}
+QScrollBar::handle:vertical:hover { background-color: {text_muted}; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
+
+#settingsPrimaryBtn {
+    background-color: {accent};
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 20px;
+    font-size: 13px;
+    font-weight: 600;
+}
+#settingsPrimaryBtn:hover { background-color: {accent_hover}; }
+
+#settingsSecondaryBtn {
+    background-color: transparent;
+    color: {text_secondary};
+    border: 1px solid {border_hover};
+    border-radius: 6px;
+    padding: 8px 20px;
+    font-size: 13px;
+}
+#settingsSecondaryBtn:hover {
+    background-color: {bg_tertiary};
+    color: {text_primary};
+}
+
+#settingsSeparator {
+    background-color: {border};
+    max-height: 1px;
+}
+
+/* ── Welcome Widget ── */
+#welcomeWidget { background-color: {bg_primary}; }
+#welcomeContent { background-color: transparent; }
+#welcomeScroll { background-color: transparent; border: none; }
+
+#welcomeLogo {
+    font-size: 42px;
+    font-weight: 300;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+    color: {accent};
+    letter-spacing: -1px;
+}
+
+#welcomeSubtitle {
+    font-size: 15px;
+    font-weight: 300;
+    color: {text_muted};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#welcomeCard {
+    background-color: {bg_secondary};
+    border: 1px solid {border};
+    border-radius: 16px;
+}
+#welcomeCard:hover {
+    border-color: {accent};
+    background-color: {bg_tertiary};
+}
+
+#welcomeCardIcon { font-size: 28px; }
+
+#welcomeCardTitle {
+    font-size: 16px;
+    font-weight: 600;
+    color: {text_primary};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#welcomeCardDesc {
+    font-size: 12px;
+    color: {text_muted};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#welcomeHotkey {
+    font-size: 10px;
+    font-weight: 600;
+    color: {accent};
+    background-color: {rgba:accent_subtle};
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-family: 'Consolas', 'SF Mono', monospace;
+}
+
+#recentContainer {
+    background-color: {bg_secondary};
+    border: 1px solid {border};
+    border-radius: 12px;
+}
+
+#recentHeader {
+    font-size: 13px;
+    font-weight: 500;
+    color: {text_primary};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#recentClearBtn {
+    font-size: 12px;
+    color: {accent};
+    background: transparent;
+    border: none;
+    padding: 2px 6px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+#recentClearBtn:hover { color: {accent_hover}; }
+
+#recentItem {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+}
+#recentItem:hover {
+    background-color: {bg_tertiary};
+    border-color: {border_hover};
+}
+
+#recentIcon { font-size: 18px; }
+
+#recentName {
+    font-size: 13px;
+    color: {text_primary};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#recentMeta, #recentTime {
+    font-size: 11px;
+    color: {text_muted};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#recentEmpty {
+    font-size: 13px;
+    color: {text_muted};
+    padding: 16px;
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
+
+#welcomeDropHint {
+    font-size: 12px;
+    color: {text_muted};
+    font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
+}
