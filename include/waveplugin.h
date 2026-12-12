@@ -8,7 +8,8 @@
 // Minimalan plugin:
 //   class Moj : public QObject, public WavePlugin {
 //       Q_OBJECT
-//       Q_PLUGIN_METADATA(IID WavePlugin_iid)
+//       // metadata.json mora da sadrži {"name":"Moj"}
+//       Q_PLUGIN_METADATA(IID WavePlugin_iid FILE "metadata.json")
 //       Q_INTERFACES(WavePlugin)
 //   public:
 //       QString name() const override { return "Moj"; }

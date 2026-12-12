@@ -49,6 +49,7 @@ public:
     void updatePlaybackPosition(double position, double duration);
     void setStreaming();
     void stop();
+    void cancelPlayback();
     void shutdown();
 
     TorrentState state() const { return m_status.state; }
@@ -84,6 +85,7 @@ private:
     void resetTorrentState();
 
     std::unique_ptr<lt::session> m_session;
+    QList<lt::torrent_handle> m_retired;
     lt::torrent_handle m_handle;
     QTimer m_timer;
     TorrentStatus m_status;
@@ -101,7 +103,7 @@ private:
     // Konfiguracija
     QString m_downloadDir;
     qint64 m_bufferBytes = 70LL << 20;
-    int m_maxDownload = 0, m_maxUpload = 0, m_portMin = 6881;
+    int m_maxDownload = 0, m_maxUpload = 0, m_portMin = 6881, m_portMax = 6891;
     bool m_seedAfter = false, m_dht = true, m_prealloc = false, m_deleteOnClose = false;
     double m_seedRatio = 1.0;
     int m_encryption = 1;   // 0=off, 1=enabled, 2=forced

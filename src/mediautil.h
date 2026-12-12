@@ -4,6 +4,8 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
+#include <functional>
 
 // 'Cold.Storage.2026.1080p.WEBRip.x264.AAC5.1-[YTS.BZ]' → 'Cold Storage 2026'
 QString cleanSubtitleQuery(const QString &raw);
@@ -23,6 +25,9 @@ ParsedName parseMediaFilename(const QString &fileName);
 
 // Raspakivanje preuzetog titla. Vraćaju prazan QByteArray ako format ne odgovara.
 QByteArray gunzip(const QByteArray &data);
-QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName);
+QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName, const QString &video = {},
+                              const QString &language = {},
+                              const std::function<int(const QStringList &)> &choose = {});
 
+// Ime titla sa servera → bezbedno ime fajla (bez putanje i tačke na početku, uvek .srt/.ass/...)
 QString safeFileName(QString name);

@@ -15,7 +15,7 @@ public:
 
     QVariant get(const QString &key, const QVariant &def = {}) const;
     void set(const QString &key, const QVariant &value);
-    void save() const;
+    bool save() const;
 
     QStringList recentFiles() const;
     void addRecentFile(const QString &path);
@@ -27,5 +27,8 @@ public:
 private:
     void load();
     QJsonObject m_data;
+    mutable QMap<QString,QString> m_refs, m_saved, m_failed;
+    mutable QMap<QString,QJsonValue> m_original;
     QString m_path;
+    mutable QJsonObject m_base;
 };

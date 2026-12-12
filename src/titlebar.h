@@ -2,7 +2,6 @@
 // Custom title bar za frameless prozor: drag, minimize, maximize/restore, close.
 
 #include <QFrame>
-#include <QPoint>
 
 class QLabel;
 class QPushButton;
@@ -15,18 +14,14 @@ public:
     void setTitle(const QString &title);
 
 protected:
-    void mousePressEvent(QMouseEvent *e) override;
-    void mouseMoveEvent(QMouseEvent *e) override;
-    void mouseReleaseEvent(QMouseEvent *e) override;
     void mouseDoubleClickEvent(QMouseEvent *e) override;
 
 private:
     void toggleMaximize();
+    bool eventFilter(QObject *, QEvent *) override;
     void setMaximizedIcon(bool maximized);
 
     QWidget *m_window;
     QLabel *m_title;
     QPushButton *m_maxBtn;
-    QPoint m_dragPos;
-    bool m_dragging = false;
 };

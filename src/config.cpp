@@ -1,3 +1,6 @@
+#include <QProcess>
+#include <QUuid>
+#include "profilejson.h"
 #include "config.h"
 
 #include <QDebug>
@@ -81,12 +84,81 @@ Config Config::defaultsOnly() { return Config(QString()); }
 
 Config::Config(const QString &path) : m_path(path) { load(); }
 
+static const QStringList secrets = {
+    "plugins.subtitle_search.os_password", "plugins.subtitle_search.titlovi_password",
+    "plugins.subtitle_search.api_key", "plugins.subtitle_search.subdl_api_key", "plugins.tmdb.api_key"
+};
+
+static QString secretTool(const QString &action, const QString &id, const QString &value = {})
+{
+    QProcess process;
+    QStringList args{action};
+    if (action == "store") args << "--label=WavePlayer";
+    args << "application" << "WavePlayer" << "id" << id;
+    process.start("/usr/bin/secret-tool",args);
+    if (!process.waitForStarted(1000)) return {};
+    if (action == "store") process.write(value.toUtf8());
+    process.closeWriteChannel();
+    if (!process.waitForFinished(4000) || process.exitStatus() != QProcess::NormalExit || process.exitCode())
+        return {};
+    if (action != "lookup") return "ok";
+    auto bytes = process.readAllStandardOutput();
+    if (bytes.endsWith('\n')) bytes.chop(1);
+    return QString::fromUtf8(bytes);
+}
+
+bool Config::save() const
+{
+    if (m_path.isEmpty()) return false;
+    auto local = m_data;
+    bool complete = true;
+    QStringList obsolete;
+    auto refs = m_refs;
+    auto saved = m_saved;
+    for (const auto &key : secrets) {
+        const auto value = get(key).toString();
+        const auto old = refs.value(key);
+        if (value != saved.value(key) || (value.isEmpty() && m_original.value(key).isString() && !m_original.value(key).toString().isEmpty())) {
+            QString id;
+            if (!value.isEmpty()) {
+                id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                if (m_failed.value(key) == value || secretTool("store",id,value).isEmpty() || secretTool("lookup",id) != value) {
+                    complete = false;
+                    m_failed[key] = value;
+                    setPath(local,key.split('.'),m_original.value(key));
+                    continue;
+                }
+            }
+            m_failed.remove(key);
+            if (!old.isEmpty()) obsolete << old;
+            saved[key] = value;
+            refs[key] = id;
+        }
+        if (!refs.value(key).isEmpty())
+            setPath(local,key.split('.'),QJsonObject{{"keyring",refs.value(key)}});
+    }
+    if (!Profile::save(m_path,m_base,local,[](QJsonObject &obj) {
+        auto files = obj.value("recent_files").toVariant().toStringList();
+        files.removeIf([](const QString &p){return p.contains("://") || p.startsWith("magnet:");});
+        obj["recent_files"] = QJsonArray::fromStringList(files);
+    })) return false;
+    m_saved = saved;
+    m_refs = refs;
+    for (const auto &key : secrets)
+        if (saved.value(key) == get(key).toString())
+            m_original[key] = refs.value(key).isEmpty() ? QJsonValue("") : QJsonValue(QJsonObject{{"keyring",refs.value(key)}});
+    for (const auto &id : obsolete) secretTool("clear",id);
+    if (!complete) qWarning() << "Sistemski privezak nije dostupan. Novi ključevi važe samo u ovoj sesiji.";
+    return complete;
+}
+
 void Config::load()
 {
     m_data = QJsonDocument::fromJson(DEFAULTS_JSON).object();
     if (m_path.isEmpty())
         return;
 
+    Profile::protect(m_path);
     QFile f(m_path);
     if (f.open(QIODevice::ReadOnly)) {
         QJsonParseError err;
@@ -101,26 +173,29 @@ void Config::load()
         qInfo() << "Config fajl ne postoji, koristim default vrednosti";
     }
 
+    m_base = m_data;
+    bool migrate = false;
+    for (const auto &key : secrets) {
+        const auto raw = get(key);
+        m_original[key] = QJsonValue::fromVariant(raw);
+        const auto id = raw.toMap().value("keyring").toString();
+        if (!id.isEmpty()) {
+            m_refs[key] = id;
+            m_saved[key] = secretTool("lookup",id);
+            set(key,m_saved[key]);
+        } else if (!raw.toString().isEmpty()) migrate = true;
+    }
+    auto files = recentFiles();
+    if (files.removeIf([](const QString &p){return p.contains("://") || p.startsWith("magnet:");})) {
+        set("recent_files",files);
+        migrate = true;
+    }
+    if (migrate) save();
     // v1.5: seeding posle preuzimanja je podrazumevano ISKLJUČEN (jednokratna migracija)
     if (!get("torrent.seeding_policy_v2", false).toBool()) {
         set("torrent.seed_after_download", false);
         set("torrent.seeding_policy_v2", true);
     }
-}
-
-void Config::save() const
-{
-    if (m_path.isEmpty())
-        return;
-    QDir().mkpath(QFileInfo(m_path).absolutePath());
-    QSaveFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly)) {
-        qWarning() << "Greška pri čuvanju config-a:" << f.errorString();
-        return;
-    }
-    f.write(QJsonDocument(m_data).toJson(QJsonDocument::Indented));
-    if (!f.commit())
-        qWarning() << "Greška pri čuvanju config-a:" << f.errorString();
 }
 
 QVariant Config::get(const QString &key, const QVariant &def) const
@@ -136,6 +211,7 @@ QVariant Config::get(const QString &key, const QVariant &def) const
 
 void Config::set(const QString &key, const QVariant &value)
 {
+    m_failed.remove(key);
     setPath(m_data, key.split('.'), QJsonValue::fromVariant(value));
 }
 
@@ -146,6 +222,7 @@ QStringList Config::recentFiles() const
 
 void Config::addRecentFile(const QString &path)
 {
+    if (path.contains("://") || path.startsWith("magnet:")) return;
     QStringList recent = recentFiles();
     recent.removeAll(path);
     recent.prepend(path);

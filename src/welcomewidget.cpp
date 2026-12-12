@@ -206,7 +206,22 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
     hint->setObjectName("welcomeDropHint");
     hint->setAlignment(Qt::AlignCenter);
     layout->addSpacing(20);
-    layout->addWidget(hint);
+    auto *footer = new QHBoxLayout;
+    auto *playlist = new QPushButton("Plejlista");
+    auto *settings = new QPushButton("Podešavanja");
+    for (auto *button : {playlist, settings}) {
+        button->setObjectName("recentClearBtn");
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFlat(true);
+    }
+    connect(playlist, &QPushButton::clicked, this, &WelcomeWidget::playlistRequested);
+    connect(settings, &QPushButton::clicked, this, &WelcomeWidget::settingsRequested);
+    footer->addStretch();
+    footer->addWidget(playlist);
+    footer->addWidget(hint);
+    footer->addWidget(settings);
+    footer->addStretch();
+    layout->addLayout(footer);
 
     scroll->setWidget(content);
     outer->addWidget(scroll);

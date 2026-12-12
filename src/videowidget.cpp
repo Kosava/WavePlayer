@@ -1,4 +1,5 @@
 #include "videowidget.h"
+#include "mpvsurface.h"
 #include "welcomewidget.h"
 
 #include <QDragEnterEvent>
@@ -19,6 +20,12 @@ void MouseOverlay::mousePressEvent(QMouseEvent *e)
     if (e->button() == Qt::RightButton)
         emit rightClicked(e->pos());
     e->accept();   // levi klik — ne radi ništa
+}
+
+void MouseOverlay::mouseMoveEvent(QMouseEvent *e)
+{
+    emit moved();
+    e->accept();
 }
 
 void MouseOverlay::mouseDoubleClickEvent(QMouseEvent *e)
@@ -43,7 +50,19 @@ VideoWidget::VideoWidget(QWidget *parent) : QFrame(parent)
     m_mouse = new MouseOverlay(this);
     connect(m_mouse, &MouseOverlay::doubleClicked, this, &VideoWidget::doubleClicked);
     connect(m_mouse, &MouseOverlay::rightClicked, this, &VideoWidget::rightClicked);
+    connect(m_mouse, &MouseOverlay::moved, this, &VideoWidget::mouseMoved);
     showDropZone();
+}
+
+void VideoWidget::attachRenderer(mpv_handle *handle)
+{
+    m_surface = new MpvSurface(handle, this);
+}
+
+void VideoWidget::detachRenderer()
+{
+    delete m_surface;
+    m_surface = nullptr;
 }
 
 void VideoWidget::showDropZone()
@@ -62,6 +81,7 @@ void VideoWidget::hideDropZone()
 void VideoWidget::resizeEvent(QResizeEvent *e)
 {
     QFrame::resizeEvent(e);
+    if (m_surface) m_surface->setGeometry(rect());
     m_mouse->setGeometry(rect());
 }
 

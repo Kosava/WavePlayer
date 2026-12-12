@@ -29,6 +29,8 @@ private:
     void setBusy(bool busy, const QString &status);
     int selectedIndex() const;
     void updateLangButton();
+    void applyColors();
+    bool m_languagesChanged = false;
 
     Config &m_config;
     QString m_filePath;
@@ -36,6 +38,7 @@ private:
     SubtitleSearch m_search;
     SubtitleResults m_results;
     QString m_downloaded;
+    bool m_downloading = false;
 
     QLineEdit *m_query;
     QToolButton *m_lang;

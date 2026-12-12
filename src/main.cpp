@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QFileInfo>
+#include <QIcon>
 #include <QNetworkProxyFactory>
 #include <QUrl>
 #include <clocale>
@@ -37,10 +38,6 @@ int main(int argc, char *argv[])
 {
     qSetMessagePattern("%{time yyyy-MM-dd hh:mm:ss} [%{type}] %{message}");
 
-    // mpv wid= embedding radi samo pod X11 — na Wayland-u idemo preko XWayland-a
-    if (qEnvironmentVariableIsSet("WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "xcb");
-
     QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     QApplication app(argc, argv);
     // libmpv zahteva C numerički locale (inače SEGFAULT); QApplication ga postavlja na sistemski
@@ -48,6 +45,7 @@ int main(int argc, char *argv[])
     app.setApplicationName("WavePlayer");
     app.setOrganizationName("WavePlayer");
     app.setDesktopFileName("waveplayer");
+    app.setWindowIcon(QIcon(":/waveplayer.svg"));
     QNetworkProxyFactory::setUseSystemConfiguration(true);   // http(s)_proxy kao Python urllib
 
     const QStringList raw = app.arguments().mid(1);
@@ -60,7 +58,7 @@ int main(int argc, char *argv[])
         instance.listen();
     }
 
-    qInfo() << "WavePlayer pokrenut";
+    qInfo() << "WavePlayer pokrenut" << app.platformName();
     MainWindow window;
     window.show();
 

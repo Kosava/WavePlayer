@@ -10,7 +10,7 @@ static const QJsonObject &themesJson()
 {
     static const QJsonObject data = [] {
         QFile f(":/themes.json");
-        f.open(QIODevice::ReadOnly);
+        if (!f.open(QIODevice::ReadOnly)) return QJsonObject{};
         return QJsonDocument::fromJson(f.readAll()).object();
     }();
     return data;
@@ -58,7 +58,7 @@ QString getStylesheet(const QString &themeName)
 {
     static const QString tmpl = [] {
         QFile f(":/style.qss");
-        f.open(QIODevice::ReadOnly);
+        if (!f.open(QIODevice::ReadOnly)) return QString{};
         return QString::fromUtf8(f.readAll());
     }();
     const Theme t = getTheme(themeName);

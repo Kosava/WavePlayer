@@ -1,76 +1,99 @@
-# WavePlayer (C++ / Qt6)
+# WavePlayer
 
-C++/Qt6 port WavePlayer-a. Koristi isti `~/.config/WavePlayer/config.json` i `resume.json`
-kao Python verzija, pa se podešavanja i pozicije gledanja prenose.
+WavePlayer is a Linux media player built with C++20, Qt 6 and libmpv. Play local files, network streams and playlists, search for subtitles, and pick up where you left off. The player runs natively on Wayland.
 
-## Build (Arch)
+![WavePlayer fullscreen controls in the Rose Gold theme](docs/fullscreen-rose-gold.png)
 
+Move the pointer in fullscreen to reveal the controls. Hover over the timeline to preview a timestamp, drag to seek, or use the ten-second skip buttons. The controls and information panel follow the selected theme.
+
+## Install on Arch Linux
+
+Download the x86-64 package from [Releases](https://github.com/Kosava/WavePlayer/releases). From the download directory, run:
+
+```bash
+sudo pacman -U ./waveplayer-2.0.0-17-x86_64.pkg.tar.zst
 ```
-sudo pacman -S --needed qt6-base mpv libtorrent-rasterbar cmake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build        # self-check za Config i ResumeStore
-./build/waveplayer film.mkv
+
+To build and install the package from source instead, install the Arch build tools and run `makepkg` as your regular user:
+
+```bash
+sudo pacman -S --needed base-devel git
+git clone https://github.com/Kosava/WavePlayer.git
+cd WavePlayer/packaging
+makepkg -si
 ```
 
-Paket: `cd packaging && makepkg -si`
+The PKGBUILD uses the source files in the parent directory. Keep the full checkout when building.
 
-## Faza 1 (urađeno)
+## Start watching
 
-mpv embed, kontrole, playlist + M3U, OSD (volume/seek/info/naslov), teme (19),
-podešavanja, resume, single-instance, drag & drop, kontekst meni (titlovi, audio,
-video, brzina, screenshot), YouTube/HTTP linkovi preko mpv-a (yt-dlp).
+```bash
+waveplayer
+waveplayer "Movie.mkv"
+waveplayer --new-instance "Another movie.mp4"
+```
 
-## Faza 2 (urađeno)
+Drop files onto the window or open an M3U playlist. WavePlayer remembers your playback position and subtitle selection for each video. When you resume, it replays the previous three seconds for context. [See the resume overlay](docs/nastavak.png).
 
-Torrent streaming (libtorrent 2.x C++ API): magnet i .torrent, samo najveći video
-fajl, sequential + prioriteti/deadline-ovi prate poziciju, MP4 moov detekcija,
-buffer u seek baru, status overlay, seeding politika, obaveštenje pre prvog torrenta.
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| F or F11 / Esc | Toggle fullscreen / leave fullscreen |
+| Left / Right | Seek backward / forward |
+| Up / Down / M | Raise volume / lower volume / mute |
+| I or O | Toggle playback information |
+| L | Show or hide the playlist |
+| P / N | Previous / next item |
+| A / S | Cycle audio / subtitle tracks |
+| Ctrl+Shift+S | Search for subtitles |
+| Ctrl+Y | Open YouTube search |
+| R / Home | Restart from the beginning / stop |
 
-## Faza 3 (urađeno)
+### Playback information
 
-Pretraga titlova (OpenSubtitles.com/.org, Podnapisi, Subdl, Titlovi.com) sa hash
-pretragom i gzip/zip raspakivanjem, TMDb metapodaci (poster, backdrop, ocena,
-glumci). Ključevi i provajderi: Podešavanja → Dodaci. Ctrl+Shift+S = titlovi,
-meni → Dodaci → Metapodaci filma.
+![Playback information with sample data](docs/info-rose-gold.png)
 
-## Faza 4 (urađeno)
+Automatic hardware decoding uses mpv's `auto-safe` mode. Press **I** and check **Dekodiranje** to see the active decoder. CPU indicates software decoding. A dash means the information is unavailable.
 
-MPRIS 2.2 (medijski tasteri, panel widgeti, `playerctl -p waveplayer play-pause`),
-gamepad direktno preko evdev-a (bez SDL-a i bez niti, hotplug, mapiranje dugmadi u
-meni → Dodaci → Gamepad, auto-repeat za seek/volume), registar imenovanih akcija.
-Ako kontroler nije pronađen: `sudo usermod -aG input $USER`.
+### Subtitles
 
-## Faza 5 (urađeno)
+![Subtitles with a separate translucent background for each line](docs/tv-titlovi.png)
 
-- **YouTube** (Ctrl+Y ili meni → Dodaci): pretraga, URL, playliste, izbor kvaliteta
-  (Audio Only … Best). Treba `yt-dlp`; mpv pušta preko njega.
-- **Medijska biblioteka** (meni → Dodaci): isti `plugins/media_library.json` kao Python
-  verzija; beleži puštanja i poziciju, kategorije Nedavno/Filmovi/Serije/Muzika/Omiljeno,
-  dodavanje foldera i ponovno skeniranje.
-- **`.so` plugini**: javni API `include/waveplugin.h` (instalira se u
-  `/usr/include/waveplayer/`). Plejer učitava `~/.config/WavePlayer/plugins/*.so`
-  i `/usr/lib/waveplayer/plugins/*.so`. Uključi/isključi: meni → Dodaci → Plugini
-  (`plugins.active.<ime>`, važi posle restarta). Primer: `examples/hello-plugin`
-  (gradi se i instalira uz plejer; isključi sa `-DWAVE_BUILD_EXAMPLE_PLUGIN=OFF`).
+Drop a subtitle onto the video or press **Ctrl+Shift+S**. WavePlayer checks nearby files such as `Movie.sr.srt` alongside `Movie.mkv`. It also supports Podnapisi, OpenSubtitles.com, Subdl and Titlovi.com. The legacy OpenSubtitles.org provider is disabled by default.
 
-Python plugini (`.py`) se ne učitavaju — C++ verzija zna samo za `.so`.
+Configure providers and credentials under **Settings → Add-ons** (`Podešavanja → Dodaci`). OpenSubtitles.com requires your own API key. For ZIP downloads, WavePlayer checks episode numbers and language hints and prompts you when several candidates tie.
 
-## Struktura
+### Library and integrations
 
-| Python | C++ |
-|---|---|
-| app.py | src/main.cpp |
-| core/mpv_engine.py + interfaces.py + ui/engine_bridge.py | src/mpvengine.* |
-| core/config.py | src/config.* |
-| core/resume_store.py | src/resumestore.* |
-| ui/themes.py + styles.py | resources/themes.json, resources/style.qss, src/themes.* |
-| core/torrent_engine.py | src/torrentengine.* (bez monitor niti — QTimer u GUI niti) |
-| plugins/subtitle_search.py | src/subtitlesearch.* + src/mediautil.* (testirano) |
-| plugins/tmdb_metadata.py | src/tmdb.* |
-| plugins/mpris_control.py | src/mpris.* |
-| plugins/gamepad_control.py | src/gamepad.* + src/gamepaddecoder.* (testirano) |
-| plugins/youtube_stream.py + ui/youtube_dialog.py | src/youtube.* (testirano) + src/youtubedialog.* |
-| plugins/media_library.py | src/medialibrary.* (testirano) + src/librarydialog.* |
-| core/plugin_api.py + plugin_manager.py | include/waveplugin.h + src/pluginmanager.* |
-| ui/* | src/*.cpp istog imena |
+- Scan folders in the background, browse recent items and favorites, and look up movie details with a TMDb API key.
+- Install `yt-dlp` for YouTube search, playlists and quality selection.
+- Use desktop media keys, an evdev gamepad or MPRIS commands such as `playerctl -p waveplayer play-pause`.
+- Open magnet links and torrent files with libtorrent. WavePlayer prioritizes the largest video and buffers around playback. Stop cancels the transfer. If delete-on-close is enabled, cleanup happens when the application exits.
+
+## Build and test
+
+For a local development build on Arch Linux:
+
+```bash
+sudo pacman -S --needed base-devel cmake boost qt6-base qt6-wayland qt6-svg mpv libtorrent-rasterbar zlib libsecret
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/waveplayer
+```
+
+## Settings and privacy
+
+WavePlayer stores settings, playback progress and the media library under `$XDG_CONFIG_HOME/WavePlayer` (normally `~/.config/WavePlayer`). The profile directory uses mode 0700 and private JSON files use 0600. Network addresses are excluded from recent files. Stream progress uses a hash of the URL, and MPRIS identifies remote media as “Stream”.
+
+Passwords and API keys use `secret-tool` from `libsecret` and an unlocked Secret Service provider. Existing credentials are migrated after a successful read-back. If the service is unavailable, existing plaintext credentials remain in the private profile and new credentials are available only for the current session.
+
+## Native plugins
+
+See [the public API](include/waveplugin.h) and [the Hello example](examples/hello-plugin). WavePlayer loads native Qt plugins from `~/.config/WavePlayer/plugins/` and `/usr/lib/waveplayer/plugins/`. Only install plugins you trust.
+
+Declare `Q_PLUGIN_METADATA(IID WavePlugin_iid FILE "metadata.json")` and set the metadata name to match `name()`, for example `{"name":"Hello"}`. Rebuild older plugins without this metadata. Plugin activation changes take effect on restart. Pass `-DWAVE_BUILD_EXAMPLE_PLUGIN=OFF` to CMake to omit the example.
+
+## License
+
+[MIT](LICENSE)

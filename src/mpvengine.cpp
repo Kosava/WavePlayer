@@ -1,9 +1,12 @@
 #include "mpvengine.h"
 #include "config.h"
+#include "playerlogic.h"
 
 #include <QDebug>
+#include <QUrl>
 #include <QFileInfo>
 #include <QHash>
+#include <QImage>
 #include <QMetaObject>
 #include <mpv/client.h>
 #include <algorithm>
@@ -43,7 +46,7 @@ MpvEngine::~MpvEngine() { shutdown(); }
 //  ŽIVOTNI CIKLUS
 // ═══════════════════════════════════════════
 
-bool MpvEngine::initialize(qint64 wid)
+bool MpvEngine::initialize(qint64 wid, const QString &vo)
 {
     m_mpv = mpv_create();
     if (!m_mpv) {
@@ -51,7 +54,6 @@ bool MpvEngine::initialize(qint64 wid)
         return false;
     }
     const std::pair<const char *, const char *> opts[] = {
-        {"vo", "gpu,x11"},
         {"input-default-bindings", "no"},
         {"input-vo-keyboard", "no"},
         {"osc", "no"},
@@ -62,9 +64,11 @@ bool MpvEngine::initialize(qint64 wid)
     };
     for (const auto &[k, v] : opts)
         mpv_set_option_string(m_mpv, k, v);
-    mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid);
+    mpv_set_option_string(m_mpv, "vo", wid ? vo.toUtf8().constData() : "libmpv");
+    if (wid)
+        mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid);
 
-    mpv_request_log_messages(m_mpv, "info");
+    mpv_request_log_messages(m_mpv, "warn");   // applyEngineConfig postavlja engine.log_level
     mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "duration", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, 0, "pause", MPV_FORMAT_FLAG);
@@ -104,10 +108,15 @@ void MpvEngine::onMpvEvents()
         if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
             auto *m = static_cast<mpv_event_log_message *>(ev->data);
             const QString line = QString("[mpv/%1] %2").arg(m->prefix, QString::fromUtf8(m->text).trimmed());
+            if (line.contains("://") || line.contains("magnet:")) continue;
             if (m->log_level <= MPV_LOG_LEVEL_WARN)
                 qWarning().noquote() << line;
             else
                 qInfo().noquote() << line;
+            continue;
+        }
+        if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+            emit fileLoaded();
             continue;
         }
         if (ev->event_id != MPV_EVENT_PROPERTY_CHANGE)
@@ -121,6 +130,7 @@ void MpvEngine::onMpvEvents()
                 m_position = v;
             } else if (name == "duration") {
                 m_duration = v;
+                applySecondarySubtitle();   // trake su poznate kad stigne trajanje
                 emit durationChanged(v);
             } else if (name == "volume") {
                 m_volume = int(std::lround(v));
@@ -187,9 +197,9 @@ bool MpvEngine::setProp(const char *name, const QString &value)
 //  REPRODUKCIJA
 // ═══════════════════════════════════════════
 
-bool MpvEngine::load(const QString &path)
+bool MpvEngine::load(const QString &path, bool paused)
 {
-    qInfo() << "MPV_ENGINE.load:" << path;
+    qInfo() << "MPV_ENGINE.load:";
     if (!m_mpv)
         return false;
     if (!isUrl(path) && !QFileInfo::exists(path)) {
@@ -198,26 +208,79 @@ bool MpvEngine::load(const QString &path)
     }
     m_eofEmitted = false;
     m_pendingSeek.reset();
-    // mpv pamti pause između fajlova — sledeći fajl bi krenuo pauziran
-    setProp("pause", "no");
+    // mpv pamti pause između fajlova — postavi eksplicitno za novi fajl
+    setProp("pause", paused ? "yes" : "no");
+    setProp("sid", m_subAutoSelect ? "auto" : "no");   // subtitles.auto_select
     if (command({"loadfile", path.toUtf8()}) < 0) {
         m_lastError = "loadfile nije uspeo";
         return false;
     }
+    m_position = m_duration = 0;
     // Stanje odmah; observeri ga ispravljaju ako mpv javi drugačije
-    setState(PlaybackState::Playing);
+    setState(paused ? PlaybackState::Paused : PlaybackState::Playing);
     return true;
 }
 
 bool MpvEngine::loadSubtitle(const QString &path)
 {
     if (command({"sub-add", path.toUtf8(), "select"}) < 0) {
-        qWarning() << "Greška pri učitavanju titla:" << path;
+        qWarning() << "Greška pri učitavanju titla:";
         return false;
     }
-    qInfo() << "Učitan titl:" << path;
+    qInfo() << "Učitan titl:";
     applySubtitleConfig(m_subCfg);   // POSLEDNJI korisnikov config, ne default-i
     return true;
+}
+
+static QString localSubtitlePath(QString name)
+{
+    if (name.startsWith("file://")) name = QUrl(name).toLocalFile();
+    if (name.isEmpty() || name.contains("://")) return {};
+    return QFileInfo(name).absoluteFilePath();
+}
+
+QJsonObject MpvEngine::subtitleChoice() const
+{
+    const int sid = currentTrack("sub");
+    if (sid <= 0) return {};
+    const int count = getProp("track-list/count").toInt();
+    for (int i = 0; i < count; ++i) {
+        const auto prefix = "track-list/" + QByteArray::number(i) + "/";
+        if (getProp(prefix+"type") != "sub" || getProp(prefix+"id").toInt() != sid) continue;
+        if (getProp(prefix+"external") == "yes") {
+            const QString path = localSubtitlePath(getProp(prefix+"external-filename"));
+            if (path.isEmpty()) return {};
+            return {{"kind","external"},{"path",path}};
+        }
+        return {{"kind","embedded"},{"id",sid},{"lang",getProp(prefix+"lang")},{"title",getProp(prefix+"title")}};
+    }
+    return {};
+}
+
+bool MpvEngine::restoreSubtitle(const QJsonObject &choice)
+{
+    const QString kind = choice.value("kind").toString();
+    if (kind == "off") return setProp("sid","no");
+    if (kind != "external" && kind != "embedded") return false;
+    const QString path = choice.value("path").toString();
+    int match = 0;
+    const int count = getProp("track-list/count").toInt();
+    for (int i = 0; i < count; ++i) {
+        const auto prefix = "track-list/" + QByteArray::number(i) + "/";
+        if (getProp(prefix+"type") != "sub") continue;
+        const int id = getProp(prefix+"id").toInt();
+        if (kind == "external") {
+            if (!path.isEmpty() && QFileInfo(localSubtitlePath(getProp(prefix+"external-filename"))) == QFileInfo(path))
+                return setProp("sid",QString::number(id));
+        } else if (getProp(prefix+"external") != "yes" && getProp(prefix+"lang") == choice["lang"].toString()
+                   && getProp(prefix+"title") == choice["title"].toString()) {
+            if (id == choice["id"].toInt()) return setProp("sid",QString::number(id));
+            if (!choice["lang"].toString().isEmpty() || !choice["title"].toString().isEmpty()) match = id;
+        }
+    }
+    if (kind == "external")
+        return QFileInfo(path).isAbsolute() && QFileInfo(path).isFile() && isSubtitleFile(path) && loadSubtitle(path);
+    return match > 0 && setProp("sid",QString::number(match));
 }
 
 void MpvEngine::play()
@@ -409,7 +472,16 @@ void MpvEngine::applySubtitleConfig(const Config *cfg)
         return;
     if (cfg)
         m_subCfg = cfg;
+    const bool tv = cfg && cfg->get("subtitles.tv_style", false).toBool();
+    // Keep custom values intact so switching back restores the original look.
+    static const QVariantMap tvStyle{
+        {"font_family", "Arial"}, {"font_size", 54}, {"bold", false}, {"italic", false},
+        {"color", "#FFFFFF"}, {"position", 100}, {"margin_v", 48}, {"margin_h", 28},
+        {"alignment", "bottom_center"}, {"justify", "center"}, {"scale_with_window", true},
+        {"ass_override", "force"}
+    };
     auto get = [&](const char *k, const QVariant &def) {
+        if (tv && tvStyle.contains(k)) return tvStyle.value(k);
         return cfg ? cfg->get(QString("subtitles.") + k, def) : def;
     };
     auto str = [&](const char *k, const char *def) { return get(k, def).toString(); };
@@ -463,7 +535,10 @@ void MpvEngine::applySubtitleConfig(const Config *cfg)
         {"sub-clear-on-seek", flag("clear_on_seek", true)},
         {"sub-gray", flag("gray", false)},
         {"sub-filter-sdh", flag("filter_sdh", false)},
+        {"sub-ass-use-video-data", get("stretch_ass", false).toBool() ? "none" : "all"},   // bez podataka o videu libass razvlači na ekran
     };
+    m_subAutoSelect = get("auto_select", true).toBool();
+    m_secondaryLang = get("secondary_enabled", false).toBool() ? str("secondary_lang", "en") : QString();
 
     bool fpsOk = false;
     const double fps = str("fps_override", "Auto").toDouble(&fpsOk);
@@ -474,7 +549,14 @@ void MpvEngine::applySubtitleConfig(const Config *cfg)
     props.append({"sub-filter-regex-enable", yesNo(!regex.isEmpty())});
 
     const bool bg = get("bg_enabled", false).toBool();
-    if (bg) {
+    props += Props{{"sub-line-spacing", tv ? "4" : "0"}};
+    if (tv) {
+        props += Props{{"sub-border-style", "opaque-box"},
+                       {"sub-outline-color", "0/0/0/0.68"},
+                       {"sub-outline-size", "1"},
+                       {"sub-shadow-offset", "0"},
+                       {"sub-back-color", "0/0/0/0"}};
+    } else if (bg) {
         const QString opacity = str("bg_opacity", "100");
         const double alpha = opacity == "80" || opacity == "darkgray" ? 0.8 : opacity == "50" ? 0.5 : 1.0;
         const QString base = opacity == "darkgray" ? "0.2/0.2/0.2/" : "0/0/0/";
@@ -502,6 +584,25 @@ void MpvEngine::applySubtitleConfig(const Config *cfg)
 
     qInfo().noquote() << QString("Subtitle konfiguracija primenjena na mpv (bg=%1, slang=%2)").arg(bg).arg(slang.join(','));
     forceSubtitleRerender();
+    applySecondarySubtitle();
+}
+
+void MpvEngine::applySecondarySubtitle()
+{
+    if (!m_mpv || m_state == PlaybackState::Stopped)
+        return;
+    int id = -1;
+    if (!m_secondaryLang.isEmpty()) {
+        QList<QPair<int, QString>> subs;
+        const int count = getProp("track-list/count").toInt();
+        for (int i = 0; i < count; ++i) {
+            const QByteArray p = "track-list/" + QByteArray::number(i) + "/";
+            if (getProp(p + "type") == "sub")
+                subs.append({getProp(p + "id").toInt(), getProp(p + "lang")});
+        }
+        id = pickTrackByLang(subs, m_secondaryLang, currentTrack("sub"));
+    }
+    setProp("secondary-sid", id > 0 ? QString::number(id) : QString("no"));
 }
 
 void MpvEngine::applyEngineConfig(const Config &cfg)
@@ -536,6 +637,7 @@ void MpvEngine::applyEngineConfig(const Config &cfg)
         props.append({"ao", ao});
 
     applyProps(this, props, "ENGINE");
+    mpv_request_log_messages(m_mpv, cfg.get("engine.log_level", "warn").toString().toUtf8().constData());
     qInfo().noquote() << QString("Engine konfiguracija primenjena (volume-max=%1)").arg(m_volumeMax);
 }
 
@@ -552,4 +654,15 @@ void MpvEngine::osdOverlay(int id, const QString &assText)
 {
     // osd-overlay <id> <format> <data> <res_x> <res_y> <z>
     command({"osd-overlay", QByteArray::number(id), "ass-events", assText.toUtf8(), "0", "720", "0"});
+}
+
+
+bool MpvEngine::cinemaOverlay(const QImage &image, int y, int id)
+{
+    if (image.isNull()) return command({"overlay-remove",QByteArray::number(id)}) >= 0;
+    // Synchronous mpv_command copies the premultiplied BGRA pixels before returning.
+    const auto address = "&" + QByteArray::number(quintptr(image.constBits()));
+    return command({"overlay-add",QByteArray::number(id),"0",QByteArray::number(y),address,"0","bgra",
+                    QByteArray::number(image.width()),QByteArray::number(image.height()),
+                    QByteArray::number(image.bytesPerLine())}) >= 0;
 }

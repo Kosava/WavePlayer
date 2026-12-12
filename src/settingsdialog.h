@@ -4,7 +4,6 @@
 
 #include <QDialog>
 #include <QHash>
-#include <QPoint>
 #include <functional>
 
 class Config;
@@ -26,10 +25,6 @@ public:
 
 signals:
     void themeChanged(const QString &theme);   // live preview
-
-protected:
-    void mousePressEvent(QMouseEvent *e) override;   // frameless — drag
-    void mouseMoveEvent(QMouseEvent *e) override;
 
 private:
     // Helperi: widget + vezivanje za config ključ
@@ -63,5 +58,5 @@ private:
     QHash<QString, ClickableFrame *> m_themeCards;
     QList<std::function<void(const Config &)>> m_loaders;
     QList<std::function<void(Config &)>> m_savers;
-    QPoint m_dragPos;
+
 };

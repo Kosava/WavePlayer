@@ -75,7 +75,8 @@ void YouTube::search(const QString &query, int maxResults)
 
 void YouTube::playlist(const QString &url, int maxItems)
 {
-    run({url, "--dump-json", "--flat-playlist", QString("--playlist-end=%1").arg(maxItems), "--no-warnings", "--quiet"}, 30000);
+    // "--" pre URL-a: tekst koji počinje sa "-" ne sme da postane yt-dlp opcija (npr. --exec)
+    run({"--dump-json", "--flat-playlist", QString("--playlist-end=%1").arg(maxItems), "--no-warnings", "--quiet", "--", url}, 30000);
 }
 
 void YouTube::run(const QStringList &args, int timeoutMs)

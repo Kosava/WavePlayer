@@ -1,4 +1,8 @@
 #include "mainwindow.h"
+#include "mediautil.h"
+#include <QMouseEvent>
+#include <QUrl>
+#include "frameless.h"
 #include "aboutdialog.h"
 #include "controls.h"
 #include "gamepad.h"
@@ -7,6 +11,7 @@
 #include "mpris.h"
 #include "mpvengine.h"
 #include "overlay.h"
+#include "playerlogic.h"
 #include "playlistpanel.h"
 #include "pluginmanager.h"
 #include "settingsdialog.h"
@@ -29,8 +34,10 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QRandomGenerator>
 #include <QShortcut>
 #include <QTimer>
+#include <QTime>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -83,30 +90,52 @@ MainWindow::MainWindow() : m_resume(Config::configDir() + "/resume.json")
     m_torrent = new TorrentEngine(this);
     m_torrent->applyConfig(m_config);
     setupUi();
+    Frameless::install(this, m_titleBar, true);
     m_torrentOverlay = new TorrentOverlay(m_video);
     connect(m_torrent, &TorrentEngine::readyToPlay, this, &MainWindow::playTorrentFile);
     connect(m_torrent, &TorrentEngine::statusUpdated, this, &MainWindow::updateTorrentStatus);
 
+    connect(m_engine, &MpvEngine::fileLoaded, this, &MainWindow::mediaLoaded);
     connect(m_engine, &MpvEngine::stateChanged, this, &MainWindow::onStateChanged);
     connect(m_engine, &MpvEngine::durationChanged, this, &MainWindow::onDurationChanged);
     connect(m_engine, &MpvEngine::endOfFile, this, &MainWindow::onEndOfFile);
     connect(m_engine, &MpvEngine::errorOccurred, this, [this](const QString &msg) {
-        qWarning() << "Engine greška:" << msg;
+        qWarning() << "Engine greška";
         m_overlay->showTitle("❌ " + msg, 4000);
     });
 
     setupShortcuts();
     registerActions();
+    m_video->mouseArea()->installEventFilter(this);
+    m_infoTimer = new QTimer(this);
+    connect(m_infoTimer, &QTimer::timeout, this, &MainWindow::refreshOsdInfo);
+    m_barTimer = new QTimer(this);
+    m_barTimer->setInterval(24);
+    connect(m_barTimer, &QTimer::timeout, this, [this] {
+        const double goal = m_barVisible ? 1. : 0.;
+        m_barOpacity = qBound(0., m_barOpacity + (m_barVisible ? .2 : -.15), 1.);
+        if (m_barOpacity == goal) m_barTimer->stop();
+        if (m_barOpacity > 0) paintCinema();
+        else m_engine->cinemaOverlay({}, 0);
+    });
     m_updateTimer = new QTimer(this);
     connect(m_updateTimer, &QTimer::timeout, this, &MainWindow::updatePosition);
     m_updateTimer->start(100);
+    m_hideTimer = new QTimer(this);
+    m_hideTimer->setSingleShot(true);
+    connect(m_hideTimer, &QTimer::timeout, this, &MainWindow::autoHide);
+    connect(m_video, &VideoWidget::mouseMoved, this, &MainWindow::onMouseActivity);
 
     loadSettings();
-    if (m_engine->initialize(m_video->windowId())) {
+    if (m_engine->initialize(Frameless::wayland() ? 0 : m_video->windowId(), mpvVideoOutput(m_config.get("engine.vo", "gpu").toString()))) {
+        if (Frameless::wayland()) m_video->attachRenderer(m_engine->handle());
         m_engine->applyEngineConfig(m_config);
         m_engine->applySubtitleConfig(&m_config);
         m_engine->setVolume(m_config.get("audio.volume", 100).toInt());
+        m_engine->setSpeed(m_config.get("playback.speed", 1.0).toDouble());
+        m_controls->setSpeed(m_engine->speed());
     }
+    applyUiConfig();
     applyTheme(m_config.get("ui.theme", "midnight_red").toString());
     refreshWelcome();
 
@@ -150,10 +179,11 @@ void MainWindow::setupUi()
 
     m_controls = new ControlBar(this);
     main->addWidget(m_controls);
+    m_controls->hide();
 
     connect(m_controls, &ControlBar::playPauseClicked, this, [this] { m_engine->togglePause(); });
     connect(m_controls, &ControlBar::stopClicked, this, &MainWindow::stop);
-    connect(m_controls, &ControlBar::seekRequested, m_engine, &MpvEngine::seek);
+    connect(m_controls, &ControlBar::seekRequested, this, &MainWindow::seekTo);
     connect(m_controls, &ControlBar::volumeChanged, m_engine, &MpvEngine::setVolume);
     connect(m_controls, &ControlBar::muteToggled, m_engine, &MpvEngine::setMuted);
     connect(m_controls, &ControlBar::speedChanged, m_engine, &MpvEngine::setSpeed);
@@ -168,6 +198,8 @@ void MainWindow::setupUi()
     connect(m_video, &VideoWidget::rightClicked, this, &MainWindow::showContextMenu);
 
     WelcomeWidget *welcome = m_video->welcome();
+    connect(welcome, &WelcomeWidget::settingsRequested, this, [this] { openSettings(); });
+    connect(welcome, &WelcomeWidget::playlistRequested, this, &MainWindow::togglePlaylist);
     connect(welcome, &WelcomeWidget::openFileRequested, this, &MainWindow::openFileDialog);
     connect(welcome, &WelcomeWidget::openTorrentRequested, this, &MainWindow::openTorrentDialog);
     connect(welcome, &WelcomeWidget::openUrlRequested, this, &MainWindow::openUrlDialog);
@@ -177,6 +209,7 @@ void MainWindow::setupUi()
         m_config.save();
     });
 
+    connect(m_playlist, &PlaylistPanel::closeRequested, this, &MainWindow::togglePlaylist);
     connect(m_playlist, &PlaylistPanel::itemDoubleClicked, this, &MainWindow::onPlaylistItem);
     connect(m_playlist, &PlaylistPanel::filesAdded, this, &MainWindow::onFilesAdded);
 }
@@ -206,6 +239,7 @@ void MainWindow::setupShortcuts()
         {Qt::Key_Home, [this] { stop(); }},
         {Qt::Key_L, [this] { togglePlaylist(); }},
         {Qt::Key_O, [this] { showOsdInfo(); }},
+        {Qt::Key_I, [this] { showOsdInfo(); }},
         {Qt::Key_S, [this] { cycleTrack("sub"); }},
         {Qt::Key_A, [this] { cycleTrack("audio"); }},
         {Qt::Key_R, [this] { restartFromBeginning(); }},
@@ -213,6 +247,8 @@ void MainWindow::setupShortcuts()
     for (const auto &[key, handler] : shortcuts) {
         auto *s = new QShortcut(key, this);
         s->setContext(Qt::WindowShortcut);
+        if (key == QKeySequence(Qt::Key_I) || key == QKeySequence(Qt::Key_O))
+            s->setAutoRepeat(false);
         connect(s, &QShortcut::activated, this, handler);
     }
 }
@@ -269,7 +305,13 @@ QList<QPair<QString, QString>> MainWindow::actions() const
     return out;
 }
 
-bool MainWindow::canNext() const { return m_playlistCurrent + 1 < m_playlist->count(); }
+bool MainWindow::canNext() const
+{
+    return nextPlaylistIndex(m_playlist->currentIndex(), m_playlist->count(), m_config.get("playback.loop_mode", 0).toInt() == 1,
+                             m_config.get("playback.shuffle", false).toBool(), 0) >= 0;
+}
+
+bool MainWindow::canPrev() const { return m_playlist->currentIndex() > 0; }
 
 void MainWindow::seekTo(double seconds)
 {
@@ -277,21 +319,25 @@ void MainWindow::seekTo(double seconds)
         return;
     const double dur = m_engine->duration();
     const double target = std::clamp(seconds, 0.0, dur > 0 ? dur : seconds);
+    m_resumeFloor = 0;
     m_engine->seek(target);
-    m_overlay->showSeek(target, dur);
+    if (m_fullscreen) onMouseActivity();
 }
 
 void MainWindow::setVolumeFromRemote(int volume)
 {
     m_engine->setVolume(volume);   // engine sam ograničava na 0..volume-max
     m_controls->setVolume(m_engine->volume());
-    m_overlay->showVolume(m_engine->volume());
+    if (m_fullscreen) onMouseActivity();
+    else m_overlay->showVolume(m_engine->volume());
 }
 
 void MainWindow::applyTheme(const QString &theme)
 {
     setStyleSheet(getStylesheet(theme));
     m_overlay->setThemeColors(theme);
+    m_bar.theme = getTheme(theme);
+    paintCinema();
     m_controls->setProgressColors(getTheme(theme));
     qInfo() << "Primenjena tema:" << theme;
 }
@@ -319,6 +365,11 @@ void MainWindow::openArgs(const QStringList &args)
 
 void MainWindow::loadFile(const QString &path)
 {
+    openMedia(path,-1,false);
+}
+
+void MainWindow::openMedia(const QString &path, int index, bool fromTorrent)
+{
     // Titl — učitaj na trenutni video, NE menjaj trenutni fajl
     if (isSubtitleFile(path)) {
         onSubtitleDropped(path);
@@ -344,11 +395,21 @@ void MainWindow::loadFile(const QString &path)
     }
 
     saveResumePosition(true);   // zapamti fajl koji napuštamo
-    if (!m_engine->load(path)) {
-        qWarning() << "Neuspešno učitavanje:" << path << m_engine->lastError();
+    if (!m_engine->load(path, !m_config.get("playback.auto_play", true).toBool())) {
+        if (index >= 0) m_playlist->setCurrent(m_playlist->currentIndex());
+        qWarning() << "Neuspešno učitavanje medija";
         return;
     }
+    hideOsdInfo();
+    m_mediaReady = false;
+    m_queuedSubtitle.clear();
+    m_resumeFloor = 0;
+    if (!fromTorrent && m_torrent->state() != TorrentState::Idle) m_torrent->cancelPlayback();
+    m_torrentPending = false;
+    if (index >= 0) m_playlist->setCurrent(index);
     m_currentFile = path;
+    if (m_playlist->path(m_playlist->currentIndex()) != path)
+        m_playlist->setCurrent(-1);   // pušta se nešto van playliste — N/kraj fajla ne nastavlja odatle
     m_library->recordPlay(path);
     m_pendingResume = m_config.get("playback.resume_playback", true).toBool() ? path : QString();
     m_video->hideDropZone();
@@ -356,7 +417,17 @@ void MainWindow::loadFile(const QString &path)
         m_controls->setBufferRatio(0.0);
     const QString name = QFileInfo(path).fileName();
     m_titleBar->setTitle("WavePlayer - " + name);
-    m_overlay->showTitle(name);
+    const QString file = path.contains("://") ? QUrl(path).fileName() : name;
+    const auto parsed = parseMediaFilename(file);
+    m_bar.title = parsed.title.simplified();
+    if (m_bar.title.isEmpty()) m_bar.title = file.isEmpty() ? "WavePlayer" : file;
+    m_bar.detail = parsed.episode ? QString("S%1   E%2").arg(parsed.season,2,10,QChar('0')).arg(parsed.episode,2,10,QChar('0'))
+                                 : parsed.year ? QString::number(parsed.year) : QString();
+    m_bar.buffer = 0;
+    if (m_fullscreen) {
+        onMouseActivity();
+        paintCinema();
+    } else if (m_pendingResume.isEmpty() || !m_resume.get(path)) m_overlay->showTitle(file);
     m_config.addRecentFile(path);
     m_config.save();
     refreshWelcome();
@@ -365,8 +436,14 @@ void MainWindow::loadFile(const QString &path)
 
 void MainWindow::addToPlaylist(const QStringList &paths)
 {
-    for (const QString &p : paths)
-        isSubtitleFile(p) ? onSubtitleDropped(p) : m_playlist->addPath(p);
+    for (const QString &p : paths) {
+        if (isSubtitleFile(p)) {
+            onSubtitleDropped(p);
+            continue;
+        }
+        m_playlist->addPath(p);
+        m_playlist->setDuration(m_playlist->count() - 1, m_library->item(p)["duration"].toDouble());   // poznato iz biblioteke
+    }
 }
 
 void MainWindow::onFilesAdded(const QStringList &paths)
@@ -382,16 +459,51 @@ void MainWindow::onPlaylistItem(int index)
     const QString path = m_playlist->path(index);
     if (path.isEmpty())
         return;
-    m_playlistCurrent = index;
-    m_playlist->setCurrent(index);
-    loadFile(path);
+    openMedia(path,index,false);
+}
+
+void MainWindow::mediaLoaded()
+{
+    if (m_currentFile.isEmpty() || m_engine->getProp("path") != m_currentFile || m_mediaReady) return;
+    m_mediaReady = true;
+    m_video->hideDropZone();
+    updatePlayerBar();
+    if (!m_queuedSubtitle.isEmpty()) {
+        const QString queued = m_queuedSubtitle;
+        m_queuedSubtitle.clear();
+        onSubtitleDropped(queued);
+    } else {
+        m_engine->restoreSubtitle(m_resume.subtitle(m_currentFile));
+    }
+    applyPendingResume(m_engine->getProp("duration").toDouble());
+}
+
+void MainWindow::rememberSubtitle()
+{
+    if (!m_mediaReady || m_currentFile.isEmpty()) return;
+    m_resume.setSubtitle(m_currentFile, m_engine->subtitleChoice());
+}
+
+void MainWindow::updatePlayerBar()
+{
+    m_controls->setVisible(m_mediaReady && !m_fullscreen && !m_video->mouseArea()->isHidden());
 }
 
 void MainWindow::onSubtitleDropped(const QString &path)
 {
-    if (m_engine->loadSubtitle(path))
+    if (!m_mediaReady && !m_currentFile.isEmpty()) {
+        m_queuedSubtitle = path;
+        return;
+    }
+    if (m_engine->restoreSubtitle({{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}})) {
+        m_resume.setSubtitle(m_currentFile, {{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}});
         m_overlay->showTitle("Titl: " + QFileInfo(path).fileName());
-    else
+        if (m_barVisible) {
+            m_previousSubPos.clear();
+            m_barVisible = false;
+            revealCinema(true);
+        }
+    } else
         m_overlay->showTitle("❌ Titl nije učitan: " + QFileInfo(path).fileName(), 4000);
 }
 
@@ -449,25 +561,29 @@ void MainWindow::startTorrent(const QString &source)
         return;
     }
     m_torrent->applyConfig(m_config);
+    m_torrentPending = false;
     if (!m_torrent->addTorrent(source)) {
         // OSD se ne vidi dok mpv nema video — zato dijalog
         QMessageBox::warning(this, "Torrent", "Torrent nije učitan: " + m_torrent->status().errorMessage);
         return;
     }
+    m_torrentPending = true;
     m_overlay->showTitle("🧲 Torrent učitan — buffering...");
     m_torrentOverlay->updateStatus(m_torrent->status());
 }
 
 void MainWindow::playTorrentFile(const QString &videoPath)
 {
+    if (!m_torrentPending) return;
+    m_torrentPending = false;
     qInfo() << "Pokrećem torrent video:" << videoPath;
     if (QFileInfo(videoPath).size() <= 0) {
         qWarning() << "Torrent video fajl nedostupan:" << videoPath;
         return;
     }
     m_overlay->showTitle("▶ Torrent stream spreman!");
-    loadFile(videoPath);
-    m_torrent->setStreaming();
+    openMedia(videoPath,-1,true);
+    if (m_currentFile == videoPath) m_torrent->setStreaming();
 }
 
 void MainWindow::updateTorrentStatus()
@@ -478,6 +594,7 @@ void MainWindow::updateTorrentStatus()
     }
     const TorrentStatus &st = m_torrent->status();
     m_torrentOverlay->updateStatus(st);
+    m_bar.buffer = st.progress;
     m_controls->setBufferRatio(st.progress);   // koliko je fajla preuzeto — u seek baru
     if (st.state == TorrentState::Streaming && m_engine->duration() > 0)
         m_torrent->updatePlaybackPosition(m_engine->position(), m_engine->duration());
@@ -486,7 +603,8 @@ void MainWindow::updateTorrentStatus()
 void MainWindow::loadSubtitleDialog()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, "Učitaj titlove", QFileInfo(m_currentFile).isFile() ? QFileInfo(m_currentFile).absolutePath() : QString(), "Subtitles (*.srt *.ass *.ssa *.sub *.vtt *.idx *.sup *.smi);;All Files (*)");
+        this, "Učitaj titlove", QFileInfo(m_currentFile).isFile() ? QFileInfo(m_currentFile).absolutePath() : QString(),
+        "Subtitles (*.srt *.ass *.ssa *.sub *.vtt *.idx *.sup *.smi);;All Files (*)");
     if (!path.isEmpty())
         onSubtitleDropped(path);
 }
@@ -504,6 +622,7 @@ void MainWindow::playPauseWithOsd()
 {
     // togglePause vraća OČEKIVANO stanje — mpv ga potvrđuje asinhrono
     const auto s = m_engine->togglePause();
+    if (m_fullscreen) return;
     if (s == PlaybackState::Playing)
         m_overlay->showPlay();
     else if (s == PlaybackState::Paused)
@@ -512,26 +631,34 @@ void MainWindow::playPauseWithOsd()
 
 void MainWindow::stop()
 {
+    m_torrentPending = false;
+    m_torrent->cancelPlayback();
+    m_bar.buffer = 0;
     saveResumePosition(true);
+    m_mediaReady = false;
+    m_pendingResume.clear();
     m_engine->stop();
     m_controls->reset();
     m_video->showDropZone();
+    updatePlayerBar();
+    revealCinema(false);
     refreshWelcome();
 }
 
 void MainWindow::next()
 {
-    const int count = m_playlist->count();
-    if (m_playlistCurrent + 1 < count)
-        onPlaylistItem(m_playlistCurrent + 1);
-    else if (count > 0 && m_config.get("playback.loop_mode", 0).toInt() == 1)
-        onPlaylistItem(0);   // "Ponovi playlist"
+    // -1 (van playliste) → prva stavka; "Ponovi playlist" → posle poslednje opet prva
+    const int i = nextPlaylistIndex(m_playlist->currentIndex(), m_playlist->count(),
+                                    m_config.get("playback.loop_mode", 0).toInt() == 1,
+                                    m_config.get("playback.shuffle", false).toBool(), QRandomGenerator::global()->generate());
+    if (i >= 0)
+        onPlaylistItem(i);
 }
 
 void MainWindow::prev()
 {
-    if (m_playlistCurrent > 0)
-        onPlaylistItem(m_playlistCurrent - 1);
+    if (m_playlist->currentIndex() > 0)
+        onPlaylistItem(m_playlist->currentIndex() - 1);
 }
 
 void MainWindow::seekRelative(double seconds)
@@ -540,15 +667,17 @@ void MainWindow::seekRelative(double seconds)
         return;
     const double dur = m_engine->duration();
     const double target = std::clamp(m_engine->position() + seconds, 0.0, std::max(0.0, dur));
+    m_resumeFloor = 0;
     m_engine->seek(target);
-    m_overlay->showSeek(target, dur);
+    if (m_fullscreen) onMouseActivity();
 }
 
 void MainWindow::stepVolume(int direction)
 {
     m_engine->setVolume(m_engine->volume() + direction * m_config.get("audio.volume_step", 5).toInt());
     m_controls->setVolume(m_engine->volume());
-    m_overlay->showVolume(m_engine->volume());
+    if (m_fullscreen) onMouseActivity();
+    else m_overlay->showVolume(m_engine->volume());
 }
 
 void MainWindow::toggleMute()
@@ -556,7 +685,8 @@ void MainWindow::toggleMute()
     const bool muted = !m_engine->muted();
     m_engine->setMuted(muted);
     m_controls->setMuted(muted);
-    m_overlay->showVolume(m_engine->volume(), muted);
+    if (m_fullscreen) onMouseActivity();
+    else m_overlay->showVolume(m_engine->volume(), muted);
 }
 
 void MainWindow::stepSpeed(int direction)
@@ -572,33 +702,94 @@ void MainWindow::stepSpeed(int direction)
 void MainWindow::setSpeedOsd(double speed)
 {
     m_engine->setSpeed(speed);
-    m_overlay->showSpeed(m_engine->speed());
+    m_controls->setSpeed(m_engine->speed());
+    if (m_fullscreen) onMouseActivity();
+    else m_overlay->showSpeed(m_engine->speed());
 }
 
 void MainWindow::showOsdInfo()
 {
+    if (m_infoClock.isValid() && m_resumeCardPosition < 0) {
+        hideOsdInfo();
+        return;
+    }
     if (m_engine->state() == PlaybackState::Stopped)
         return;
-    const double pos = m_engine->position(), dur = m_engine->duration();
-    QStringList lines;
-    const QString title = QFileInfo(m_currentFile).fileName();
-    if (!title.isEmpty())
-        lines << title;
-    lines << QString("%1 / %2  (%3%)").arg(formatTime(pos), formatTime(dur)).arg(dur > 0 ? pos / dur * 100 : 0, 0, 'f', 1);
-    if (m_engine->videoWidth() > 0 && m_engine->videoHeight() > 0)
-        lines << QString("%1×%2").arg(m_engine->videoWidth()).arg(m_engine->videoHeight());
-    QString vol = m_engine->muted() ? "🔇 Muted" : QString("🔊 %1%").arg(m_engine->volume());
-    if (m_engine->speed() != 1.0)
-        vol += QString("  ⚡ %1x").arg(m_engine->speed());
-    lines << vol;
-    m_overlay->showInfo(lines.join('\n'));
+    m_resumeCardPosition = -1;
+    m_infoClock.start();
+    refreshOsdInfo();
+}
+
+void MainWindow::hideOsdInfo()
+{
+    if (!m_infoClock.isValid()) return;
+    m_infoTimer->stop();
+    m_infoClock.invalidate();
+    m_resumeCardPosition = -1;
+    m_engine->cinemaOverlay({}, 0, InfoLayer);
+}
+
+void MainWindow::refreshOsdInfo()
+{
+    if (!m_infoClock.isValid()) return;
+    const auto elapsed = m_infoClock.elapsed();
+    const int lifetime = m_resumeCardPosition >= 0 ? 4000 : 7000;
+    if (elapsed >= lifetime || m_engine->state() == PlaybackState::Stopped) {
+        hideOsdInfo();
+        return;
+    }
+    const double opacity = qMin(1., qMin(elapsed / 180., (lifetime-elapsed) / 220.));
+    m_infoTimer->start(opacity < 1 ? 25 : 400);
+    const QSize screen(m_engine->getProp("osd-width").toInt(), m_engine->getProp("osd-height").toInt());
+    if (screen.isEmpty() || screen.width() > 16384 || screen.height() > 16384) return;
+    InfoCard card;
+    card.title = m_bar.title;
+    card.detail = m_bar.detail;
+    card.position = m_engine->position();
+    card.duration = m_engine->duration();
+    card.playing = m_engine->state() == PlaybackState::Playing;
+    if (m_resumeCardPosition >= 0) {
+        card.resume = true;
+        card.position = m_resumeCardPosition;
+        m_engine->cinemaOverlay(card.draw(m_bar.theme,screen,opacity),0,InfoLayer);
+        return;
+    }
+    card.speed = m_engine->speed();
+    QStringList video;
+    const int w = m_engine->videoWidth(), h = m_engine->videoHeight();
+    if (w > 0 && h > 0) video << QString("%1×%2").arg(w).arg(h);
+    const auto codec = m_engine->getProp("video-format").toUpper();
+    if (!codec.isEmpty()) video << codec;
+    const double fps = m_engine->getProp("container-fps").toDouble();
+    if (fps > 0) video << QString::number(fps,'g',4)+" fps";
+    card.video = video.join("  ·  ");
+    const auto decoder = m_engine->getProp("hwdec-current");
+    if (w > 0 && !decoder.isEmpty())
+        card.decoder = decoder == "no" ? "CPU" : decoder.toUpper();
+    QStringList audio;
+    const auto lang = m_engine->getProp("current-tracks/audio/lang").toUpper();
+    if (!lang.isEmpty()) audio << lang;
+    const auto sound = m_engine->getProp("current-tracks/audio/codec").toUpper();
+    if (!sound.isEmpty()) audio << sound;
+    audio << (m_engine->muted() ? "Utišano" : QString::number(m_engine->volume())+"%");
+    card.audio = audio.join("  ·  ");
+    if (m_engine->getProp("sid").toInt() <= 0 || m_engine->getProp("sub-visibility") == "no")
+        card.subtitles = "Isključeni";
+    else {
+        card.subtitles = m_engine->getProp("current-tracks/sub/title");
+        if (card.subtitles.isEmpty()) card.subtitles = m_engine->getProp("current-tracks/sub/lang").toUpper();
+        if (card.subtitles.isEmpty()) card.subtitles = "Uključeni";
+    }
+    m_engine->cinemaOverlay(card.draw(m_bar.theme,screen,opacity),0,InfoLayer);
 }
 
 void MainWindow::setTrack(const QString &type, int id)
 {
     m_engine->setTrack(type, id);
     const bool sub = type == "sub";
+    if (sub && id != 0) rememberSubtitle();
     if (sub && id == 0) {
+        m_resume.setSubtitle(m_currentFile, {{"kind","off"}});
         m_overlay->showTitle("Titlovi isključeni");
         return;
     }
@@ -633,7 +824,9 @@ void MainWindow::restartFromBeginning()
 {
     if (m_engine->state() == PlaybackState::Stopped)
         return;
+    hideOsdInfo();
     m_pendingResume.clear();
+    m_resumeFloor = 0;
     m_engine->seek(0.0);
     if (!m_currentFile.isEmpty())
         m_resume.remove(m_currentFile);
@@ -655,12 +848,159 @@ void MainWindow::resetVideoSettings()
 //  ENGINE DOGAĐAJI
 // ═══════════════════════════════════════════
 
-void MainWindow::onStateChanged(PlaybackState state) { m_controls->setPlaying(state == PlaybackState::Playing); }
+void MainWindow::onStateChanged(PlaybackState state)
+{
+    if (state == PlaybackState::Stopped) {
+        hideOsdInfo();
+        m_mediaReady = false;
+        m_video->showDropZone();
+        revealCinema(false);
+    }
+    updatePlayerBar();
+    m_controls->setPlaying(state == PlaybackState::Playing);
+    onMouseActivity();   // pauza/stop: kontrole i kursor ostaju vidljivi; puštanje: kreće odbrojavanje
+}
+
+void MainWindow::revealCinema(bool visible)
+{
+    const bool next = visible && m_fullscreen && !m_video->mouseArea()->isHidden();
+    if (next && m_barVisible) return;
+    m_barVisible = next;
+    // Move ordinary bottom-aligned captions above the controls while visible.
+    if (m_barVisible && m_previousSubPos.isEmpty()) {
+        const auto pos = m_engine->getProp("sub-pos");
+        if (pos.toDouble() > 71 && m_engine->setProp("sub-pos", "71"))
+            m_previousSubPos = pos;
+    }
+    if (!m_barVisible) {
+        if (!m_previousSubPos.isEmpty() && m_engine->getProp("sub-pos").toDouble() == 71)
+            m_engine->setProp("sub-pos", m_previousSubPos);
+        m_previousSubPos.clear();
+        m_bar.pressed = m_bar.hover = Cinema::None;
+        m_video->mouseArea()->unsetCursor();
+    }
+    if (!m_fullscreen || m_video->mouseArea()->isHidden()) {
+        m_barTimer->stop();
+        if (m_barOpacity > 0) m_engine->cinemaOverlay({}, 0);
+        m_barOpacity = 0;
+        m_bar.zones.clear();
+    } else if (m_barVisible != (m_barOpacity == 1.) || m_barTimer->isActive()) {
+        if (!m_barTimer->isActive()) m_barTimer->start();
+    }
+}
+
+void MainWindow::paintCinema()
+{
+    if (!m_fullscreen || m_barOpacity <= 0) return;
+    const int w = m_engine->getProp("osd-width").toInt();
+    const int h = m_engine->getProp("osd-height").toInt();
+    if (w < 1 || h < 1 || w > 16384 || h > 16384) return;
+    m_osdSize = QSize(w,h);
+    m_barMinute = QTime::currentTime().minute();
+    m_bar.position = m_engine->position();
+    m_bar.duration = m_engine->duration();
+    m_bar.playing = m_engine->state() == PlaybackState::Playing;
+    m_bar.speed = m_engine->speed();
+    m_bar.volume = m_engine->volume();
+    m_bar.maxVolume = m_engine->volumeMax();
+    m_bar.muted = m_engine->muted();
+    const int v = m_engine->videoHeight();
+    m_bar.quality = v >= 2160 ? "4K" : v >= 1440 ? "QHD" : v >= 1080 ? "1080p" :
+                    v >= 720 ? "720p" : v > 0 ? QString::number(v)+"p" : "";
+    const QImage image = m_bar.draw(w,h,m_barOpacity);
+    m_engine->cinemaOverlay(image,h-image.height());
+}
+
+bool MainWindow::eventFilter(QObject *obj, QEvent *event)
+{
+    if (!m_fullscreen || obj != m_video->mouseArea()) return false;
+    const auto type = event->type();
+    if (type == QEvent::Leave || type == QEvent::UngrabMouse) {
+        m_bar.hover = Cinema::None;
+        if (type == QEvent::UngrabMouse) m_bar.pressed = Cinema::None;
+        m_video->mouseArea()->unsetCursor();
+        return false;
+    }
+    if (type != QEvent::MouseMove && type != QEvent::MouseButtonPress
+        && type != QEvent::MouseButtonRelease && type != QEvent::MouseButtonDblClick) return false;
+    auto *e = static_cast<QMouseEvent *>(event);
+    if (type != QEvent::MouseMove && e->button() != Qt::LeftButton) return false;
+    const auto point = e->position();
+    const QPointF at(point.x()*m_osdSize.width()/qMax(1,m_video->width()),
+                     point.y()*m_osdSize.height()/qMax(1,m_video->height()));
+    const auto hit = m_barVisible ? m_bar.hit(at) : Cinema::None;
+    if (type == QEvent::MouseButtonDblClick) return hit != Cinema::None;
+    if (type == QEvent::MouseButtonPress) m_bar.pressed = hit;
+    const auto action = m_bar.pressed != Cinema::None ? m_bar.pressed : hit;
+    const bool changed = hit != m_bar.hover;
+    m_bar.hover = hit;
+    if (hit != Cinema::None) m_video->mouseArea()->setCursor(Qt::PointingHandCursor);
+    else m_video->mouseArea()->unsetCursor();
+    if (action == Cinema::Timeline || action == Cinema::Volume) {
+        m_bar.fraction = m_bar.ratio(action, at.x());
+        if (m_bar.pressed == Cinema::Volume) {
+            m_engine->setVolume(qRound(m_engine->volumeMax()*m_bar.fraction));
+            m_controls->setVolume(m_engine->volume());
+        }
+    }
+    if (type == QEvent::MouseButtonRelease) {
+        const auto pressed = m_bar.pressed;
+        m_bar.pressed = Cinema::None;
+        if (pressed == Cinema::Timeline)
+            seekTo(m_engine->duration()*m_bar.fraction);
+        else if (pressed == hit) {
+            switch (pressed) {
+            case Cinema::Play: m_engine->togglePause(); break;
+            case Cinema::Back: seekRelative(-10); break;
+            case Cinema::Ahead: seekRelative(10); break;
+            case Cinema::Sound: toggleMute(); break;
+            case Cinema::Speed:
+                if (m_engine->speed() >= 2.) setSpeedOsd(.5);
+                else stepSpeed(1);
+                break;
+            case Cinema::Audio: cycleTrack("audio"); break;
+            case Cinema::Captions: openSubtitleSearch(); break;
+            case Cinema::List: togglePlaylist(); break;
+            case Cinema::Settings: openSettings(); break;
+            case Cinema::Exit: toggleFullscreen(); break;
+            default: break;
+            }
+        }
+    }
+    if (m_fullscreen && (action != Cinema::None || changed)) {
+        onMouseActivity();
+        if (!m_barTimer->isActive()) m_barTimer->start();
+    }
+    return action != Cinema::None;
+}
+
+void MainWindow::onMouseActivity()
+{
+    m_video->unsetCursor();
+    if (m_fullscreen) revealCinema(true);
+    m_hideTimer->start(m_config.get("ui.auto_hide_delay_ms", 3000).toInt());
+}
+
+void MainWindow::autoHide()
+{
+    if (m_engine->state() != PlaybackState::Playing)
+        return;
+    if (m_bar.pressed != Cinema::None || (m_controls->isVisible() && m_controls->underMouse())) {   // miš na kontrolama — ne sakrivaj
+        m_hideTimer->start();
+        return;
+    }
+    if (m_fullscreen && m_config.get("ui.auto_hide", true).toBool())
+        revealCinema(false);
+    if (m_config.get("ui.auto_hide_cursor", true).toBool())
+        m_video->setCursor(Qt::BlankCursor);
+}
 
 void MainWindow::onDurationChanged(double duration)
 {
     m_controls->setDuration(duration);
-    applyPendingResume(duration);
+    if (m_playlist->path(m_playlist->currentIndex()) == m_currentFile)
+        m_playlist->setDuration(m_playlist->currentIndex(), duration);
+    if (m_mediaReady) applyPendingResume(duration);
 }
 
 void MainWindow::onEndOfFile()
@@ -675,6 +1015,14 @@ void MainWindow::onEndOfFile()
 
 void MainWindow::updatePosition()
 {
+    if (m_barVisible && !m_barTimer->isActive() && m_barOpacity > 0
+        && (int(m_bar.position) != int(m_engine->position()) || m_bar.duration != m_engine->duration()
+            || m_bar.playing != (m_engine->state() == PlaybackState::Playing)
+            || m_bar.volume != m_engine->volume() || m_bar.muted != m_engine->muted()
+            || m_bar.speed != m_engine->speed() || m_barMinute != QTime::currentTime().minute()
+            || m_osdSize.width() != m_engine->getProp("osd-width").toInt()
+            || m_osdSize.height() != m_engine->getProp("osd-height").toInt()))
+        paintCinema();
     if (m_engine->state() != PlaybackState::Playing)
         return;
     m_controls->setPosition(m_engine->position());
@@ -690,12 +1038,18 @@ void MainWindow::updatePosition()
 
 void MainWindow::saveResumePosition(bool flush)
 {
+    if (flush) rememberSubtitle();
     // m_pendingResume: fajl je tek učitan, pozicija još nije prava
-    if (m_currentFile.isEmpty() || !m_pendingResume.isEmpty() || m_engine->state() == PlaybackState::Stopped) {
+    if (!m_mediaReady || m_currentFile.isEmpty() || !m_pendingResume.isEmpty() || m_engine->state() == PlaybackState::Stopped) {
         if (flush)
             m_resume.flush(true);
         return;
     }
+    if (m_resumeFloor > m_engine->position()) {
+        if (flush) m_resume.flush(true);
+        return;
+    }
+    m_resumeFloor = 0;
     if (m_engine->duration() > 0) {
         m_resume.update(m_currentFile, m_engine->position(), m_engine->duration());
         m_library->updatePosition(m_currentFile, m_engine->position(), m_engine->duration());
@@ -715,9 +1069,12 @@ void MainWindow::applyPendingResume(double duration)
     if (!saved || saved->first <= 0 || ResumeStore::isFinished(saved->first, duration))
         return;
     const double target = std::max(0.0, saved->first - 3.0);   // par sekundi unazad, za kontekst
+    m_resumeFloor = saved->first;
     m_engine->seek(target);
-    qInfo() << "Resume:" << QFileInfo(path).fileName() << "od" << formatTime(target);
-    m_overlay->showTitle(QString("▶ Nastavljam od %1  —  R za početak").arg(formatTime(target)), 4000);
+    qInfo() << "Resume:" << "od" << formatTime(target);
+    m_resumeCardPosition = target;
+    m_infoClock.start();
+    refreshOsdInfo();
 }
 
 // ═══════════════════════════════════════════
@@ -729,23 +1086,30 @@ void MainWindow::toggleFullscreen()
     m_fullscreen = !m_fullscreen;
     QWidget *central = centralWidget();
     if (m_fullscreen) {
-        m_preFsGeometry = geometry();
+        m_preFsMaximized = isMaximized();
+        m_preFsGeometry = normalGeometry();
         m_titleBar->setVisible(false);
-        m_controls->setVisible(false);
+        updatePlayerBar();
         central->setStyleSheet("#centralFrame { border: none; border-radius: 0px; }");
-        setWindowFlags(Qt::Window);
+        if (!Frameless::wayland()) setWindowFlags(Qt::Window);
         showFullScreen();
     } else {
         m_titleBar->setVisible(true);
-        m_controls->setVisible(true);
+        updatePlayerBar();
         central->setStyleSheet(QString());
         setWindowFlags(Qt::FramelessWindowHint | Qt::Window);
         showNormal();
-        setGeometry(m_preFsGeometry);
+        if (Frameless::wayland())
+            resize(m_preFsGeometry.size());
+        else
+            setGeometry(m_preFsGeometry);
+        if (m_preFsMaximized) showMaximized();
         show();
     }
+    m_video->unsetCursor();
     m_controls->setFullscreenIcon(m_fullscreen);
-    m_overlay->setFullscreen(m_fullscreen);
+    revealCinema(m_fullscreen);
+    m_hideTimer->start(m_config.get("ui.auto_hide_delay_ms", 3000).toInt());
     setFocus();
 }
 
@@ -768,7 +1132,21 @@ void MainWindow::openSettings(int page)
     applyTheme(m_config.get("ui.theme", "midnight_red").toString());
     m_engine->applyEngineConfig(m_config);
     m_engine->applySubtitleConfig(&m_config);
+    m_previousSubPos.clear();
+    if (m_barVisible) {
+        m_barVisible = false;
+        revealCinema(true);
+    }
     m_torrent->applyConfig(m_config);
+    applyUiConfig();
+}
+
+void MainWindow::applyUiConfig()
+{
+    m_overlay->setEnabled(m_config.get("ui.show_osd", true).toBool());
+    m_overlay->setDisplayMs(std::clamp(m_config.get("ui.osd_display_ms", 1500).toInt(), 500, 10000));
+    m_playlist->setFixedWidth(std::clamp(m_config.get("ui.playlist_width", 320).toInt(), 200, 600));
+    m_playlist->setShowDuration(m_config.get("ui.playlist_show_duration", true).toBool());
 }
 
 void MainWindow::openSubtitleSearch()
@@ -868,7 +1246,7 @@ void MainWindow::showContextMenu(const QPoint &pos)
     // ── Video ──
     QMenu *video = menu.addMenu("🖥  Video");
     QMenu *ar = video->addMenu("Aspect Ratio");
-    for (const QString &r : {"auto", "16:9", "16:10", "4:3", "2.35:1", "1.85:1", "21:9", "1:1"})
+    for (const QString r : {"auto", "16:9", "16:10", "4:3", "2.35:1", "1.85:1", "21:9", "1:1"})
         ar->addAction(r == "auto" ? "Auto" : r, this, [this, r] {
             m_engine->setAspectRatio(r);
             m_overlay->showTitle("Aspect: " + r);
@@ -920,24 +1298,39 @@ void MainWindow::showContextMenu(const QPoint &pos)
 
 void MainWindow::loadSettings()
 {
-    resize(m_config.get("window.width", 1280).toInt(), m_config.get("window.height", 720).toInt());
-    move(m_config.get("window.x", 100).toInt(), m_config.get("window.y", 100).toInt());
+    if (m_config.get("ui.remember_size", true).toBool())
+        resize(m_config.get("window.width", 1280).toInt(), m_config.get("window.height", 720).toInt());
+    else
+        resize(1280, 720);
+    if (!Frameless::wayland() && m_config.get("ui.remember_position", true).toBool())
+        move(m_config.get("window.x", 100).toInt(), m_config.get("window.y", 100).toInt());
+    if (m_config.get("ui.start_maximized", false).toBool()
+        || (Frameless::wayland() && m_config.get("ui.remember_size", true).toBool()
+            && m_config.get("window.wayland_maximized", false).toBool()))
+        setWindowState(Qt::WindowMaximized);   // važi kad main() pozove show()
     m_controls->setVolume(m_config.get("audio.volume", 100).toInt());
     // Playlist se ne vraća pri pokretanju — otvara se po potrebi (L)
 }
 
 void MainWindow::saveSettings()
 {
-    m_config.set("window.width", width());
-    m_config.set("window.height", height());
-    m_config.set("window.x", x());
-    m_config.set("window.y", y());
+    // U fullscreen-u/maksimizovano pamti normalnu veličinu, ne ceo ekran
+    const QRect g = m_fullscreen ? m_preFsGeometry : normalGeometry();
+    m_config.set("window.width", g.width());
+    m_config.set("window.height", g.height());
+    if (Frameless::wayland()) {
+        m_config.set("window.wayland_maximized", m_fullscreen ? m_preFsMaximized : isMaximized());
+    } else {
+        m_config.set("window.x", g.x());
+        m_config.set("window.y", g.y());
+    }
     m_config.set("audio.volume", m_engine->volume());
     m_config.save();
 }
 
 MainWindow::~MainWindow()
 {
+    m_video->detachRenderer();
     delete m_plugins;
     delete m_pluginHost;
     delete m_library;
@@ -974,10 +1367,13 @@ void MainWindow::closeEvent(QCloseEvent *e)
     saveResumePosition(true);
     saveSettings();
     m_updateTimer->stop();
+    m_barTimer->stop();
+    hideOsdInfo();
     m_overlay->close();
     m_plugins->shutdownAll();
     m_library->saveIfDirty();
-    m_torrent->shutdown();
+    m_video->detachRenderer();
     m_engine->shutdown();
+    m_torrent->shutdown();
     QMainWindow::closeEvent(e);
 }

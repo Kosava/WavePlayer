@@ -6,7 +6,6 @@
 #include <QColor>
 #include <cmath>
 
-static const int DEFAULT_DISPLAY_MS = 1500;
 static const double FADE_SECONDS = 0.25;
 
 static QString assColor(const QString &color)
@@ -27,14 +26,14 @@ static QString escapeAss(QString s)
 
 OsdOverlay::OsdOverlay(MpvEngine *engine, QObject *parent) : QObject(parent), m_engine(engine)
 {
-    for (int id : {SEEK_ID, INFO_ID, VOLUME_ID}) {
+    for (int id : {INFO_ID, VOLUME_ID}) {
         auto *t = new QTimer(this);
         t->setSingleShot(true);
         connect(t, &QTimer::timeout, this, [this, id] { startFade(id, false); });
         m_hideTimers.insert(id, t);
     }
     connect(&m_anim, &QTimer::timeout, this, &OsdOverlay::tick);
-    m_anim.start(16);
+    m_anim.setInterval(16);
     setThemeColors("midnight_red");
 }
 
@@ -62,19 +61,11 @@ void OsdOverlay::setThemeColors(const QString &themeName)
     m_engine->setProp("osd-margin-y", "20");
 }
 
-void OsdOverlay::setFullscreen(bool fullscreen)
-{
-    m_fullscreen = fullscreen;
-    if (!fullscreen)
-        startFade(SEEK_ID, false);
-}
-
 void OsdOverlay::setEnabled(bool enabled)
 {
     m_enabled = enabled;
     if (!enabled)
-        for (int id : {SEEK_ID, INFO_ID, VOLUME_ID})
-            startFade(id, false);
+        startFade(VOLUME_ID, false);
 }
 
 // ═══════════════════════════════════════════
@@ -86,11 +77,11 @@ void OsdOverlay::startFade(int id, bool in)
     Fade f{m_opacity.value(id, in ? 0.0 : 1.0), in ? 1.0 : 0.0, !in, {}};
     f.clock.start();
     m_fades.insert(id, f);
+    if (!m_anim.isActive()) m_anim.start();
 }
 
 void OsdOverlay::tick()
 {
-    m_pulse += 0.05;
     for (auto it = m_fades.begin(); it != m_fades.end();) {
         const double t = std::min(1.0, it->clock.elapsed() / 1000.0 / FADE_SECONDS);
         const double eased = it->expo ? (t < 1 ? 1 - std::pow(2, -10 * t) : 1) : 1 - std::pow(1 - t, 3);
@@ -103,13 +94,12 @@ void OsdOverlay::tick()
             ++it;
         }
     }
+    if (m_fades.isEmpty()) m_anim.stop();
     // Re-render vidljivih overlay-a sa novom providnošću
-    if (m_opacity.value(SEEK_ID) > 0.01 && m_lastSeekPos >= 0)
-        renderSeek();
     if (m_opacity.value(VOLUME_ID) > 0.01 && m_lastVolume >= 0)
         renderVolume();
     if (m_opacity.value(INFO_ID) > 0.01 && !m_lastInfo.isEmpty())
-        m_lastInfoIsTitle ? renderTopNotification(m_lastInfo) : renderInfo(m_lastInfo);
+        renderTopNotification(m_lastInfo);
 }
 
 QString OsdOverlay::alpha(int id) const
@@ -137,7 +127,7 @@ void OsdOverlay::showVolume(int volume, bool muted)
         return;
     m_lastVolume = volume;
     m_lastMuted = muted;
-    m_hideTimers[VOLUME_ID]->start(DEFAULT_DISPLAY_MS);
+    m_hideTimers[VOLUME_ID]->start(m_displayMs);
     startFade(VOLUME_ID, true);
     renderVolume();
 }
@@ -195,7 +185,7 @@ void OsdOverlay::showPause()
 void OsdOverlay::showSpeed(double speed)
 {
     if (m_enabled)
-        m_engine->showText(QString("⚡ %1x").arg(speed), DEFAULT_DISPLAY_MS);
+        m_engine->showText(QString("⚡ %1x").arg(speed), m_displayMs);
 }
 
 // ═══════════════════════════════════════════
@@ -204,10 +194,7 @@ void OsdOverlay::showSpeed(double speed)
 
 void OsdOverlay::showTitle(const QString &title, int durationMs)
 {
-    if (!m_enabled)
-        return;
     m_lastInfo = "🎬 " + title;
-    m_lastInfoIsTitle = true;
     m_hideTimers[INFO_ID]->start(durationMs);
     startFade(INFO_ID, true);
     renderTopNotification(m_lastInfo);
@@ -226,75 +213,11 @@ void OsdOverlay::renderTopNotification(const QString &text)
     m_engine->osdOverlay(INFO_ID, s);
 }
 
-void OsdOverlay::showInfo(const QString &text)
-{
-    if (!m_enabled)
-        return;
-    m_lastInfo = text;
-    m_lastInfoIsTitle = false;
-    m_hideTimers[INFO_ID]->start(5000);
-    startFade(INFO_ID, true);
-    renderInfo(text);
-}
-
-void OsdOverlay::renderInfo(const QString &text)
-{
-    const QString a = alpha(INFO_ID);
-    const int x = centerX();
-    const QStringList lines = text.split('\n');
-    QString s;
-    for (int i = 0; i < lines.size(); ++i) {
-        const int y = 100 + i * 35;
-        if (i > 0)
-            s += "\n";   // svaka linija je svoj ASS event sa svojim \pos
-        if (i == 0)   // naslov — veći, bold, akcent
-            s += QString("{\\an8\\fs28\\b1\\1c%1\\3c%2\\bord2\\shad0\\1a%3\\pos(%4,%5)}").arg(m_accent, m_border, a).arg(x).arg(y);
-        else
-            s += QString("{\\an8\\fs22\\b0\\1c%1\\3c%2\\bord1\\shad0\\1a%3\\pos(%4,%5)}").arg(m_subtext, m_border, a).arg(x).arg(y);
-        s += escapeAss(lines[i]);
-    }
-    m_engine->osdOverlay(INFO_ID, s);
-}
-
-// ═══════════════════════════════════════════
-//  SEEK BAR — samo u fullscreen-u, pulsirajući handle
-// ═══════════════════════════════════════════
-
-void OsdOverlay::showSeek(double position, double duration)
-{
-    if (!m_enabled || !m_fullscreen)
-        return;
-    m_lastSeekPos = position;
-    m_lastSeekDur = duration;
-    m_hideTimers[SEEK_ID]->start(DEFAULT_DISPLAY_MS);
-    startFade(SEEK_ID, true);
-    renderSeek();
-}
-
-void OsdOverlay::renderSeek()
-{
-    const QString a = alpha(SEEK_ID);
-    const double progress = m_lastSeekDur > 0 ? m_lastSeekPos / m_lastSeekDur : 0.0;
-    const int total = 50;
-    const int filled = std::max(0, int(progress * total));
-    const double pulse = 1.0 + 0.15 * std::abs(std::fmod(m_pulse, 2.0) - 1);
-
-    QString s = QString("{\\an2\\fs20\\b1\\1c%1\\3c%2\\bord1.5\\shad0\\1a%3}%4  ")
-                    .arg(m_text, m_border, a, formatTime(m_lastSeekPos));
-    if (filled > 0)
-        s += QString("{\\fs26\\b0\\1c%1\\bord0\\shad0\\1a%2}").arg(m_fill, a) + QString("▬").repeated(filled);
-    s += QString("{\\an5\\fs%1\\1c%2\\3c%3\\bord1.5\\shad0\\1a%4}⬤").arg(int(22 * pulse)).arg(m_text, m_fill, a);
-    if (total - filled > 0)
-        s += QString("{\\1c%1\\fs26\\bord0\\shad0\\1a%2}").arg(m_muted, a) + QString("━").repeated(total - filled);
-    s += QString("{\\fs20\\b0\\1c%1\\3c%2\\bord1.5\\shad0\\1a%3}  %4").arg(m_subtext, m_border, a, formatTime(m_lastSeekDur));
-    m_engine->osdOverlay(SEEK_ID, s);
-}
-
 void OsdOverlay::close()
 {
     m_anim.stop();
     for (QTimer *t : m_hideTimers)
         t->stop();
-    for (int id : {SEEK_ID, INFO_ID, VOLUME_ID})
+    for (int id : {INFO_ID, VOLUME_ID})
         clear(id);
 }

@@ -85,9 +85,10 @@ QVariantMap Mpris::metadata() const
     if (path.isEmpty())
         return meta;
     const bool remote = path.contains("://") || path.startsWith("magnet:");
+    if (remote) { meta["xesam:title"] = "Stream"; return meta; }
     const QString title = QFileInfo(path.endsWith('/') ? path.chopped(1) : path).completeBaseName();
     meta["xesam:title"] = title.isEmpty() ? path : title;
-    meta["xesam:url"] = remote ? path : QUrl::fromLocalFile(path).toString();
+    meta["xesam:url"] = QUrl::fromLocalFile(path).toString();
     if (m_engine->duration() > 0)
         meta["mpris:length"] = qlonglong(m_engine->duration() * 1e6);
     return meta;

@@ -33,12 +33,15 @@ public:
     static bool isFinished(double position, double duration);
     void update(const QString &path, double position, double duration);
     void remove(const QString &path);
+    void setSubtitle(const QString &path, QJsonObject choice);
+    QJsonObject subtitle(const QString &path) const;
     QHash<QString, Progress> allProgress() const;
 
 private:
     void prune();
     QString m_path;
-    QJsonObject m_data;
+    QJsonObject m_base;
+    QJsonObject m_data, m_subtitles;
     bool m_dirty = false;
     qint64 m_lastFlush = 0;
 };

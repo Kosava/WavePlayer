@@ -1,3 +1,4 @@
+#include "profilejson.h"
 #include "medialibrary.h"
 #include "mediautil.h"
 
@@ -22,10 +23,12 @@ static double now() { return QDateTime::currentMSecsSinceEpoch() / 1000.0; }
 
 MediaLibrary::MediaLibrary(const QString &dbPath) : m_path(dbPath)
 {
+    Profile::protect(m_path);
     QFile f(m_path);
     if (!f.open(QIODevice::ReadOnly))
         return;
     const QJsonObject raw = QJsonDocument::fromJson(f.readAll()).object();
+    m_base = raw;
     m_items = raw["items"].toObject();
     m_scanDirs = raw["scan_dirs"].toVariant().toStringList();
     m_lastScan = raw["last_scan"].toDouble();
@@ -63,30 +66,59 @@ QJsonObject MediaLibrary::createItem(const QString &path)
 
 int MediaLibrary::scan(const QStringList &dirs)
 {
-    for (const QString &d : dirs)
-        if (!m_scanDirs.contains(d))
-            m_scanDirs << d;
     int added = 0;
-    for (const QString &dir : std::as_const(m_scanDirs)) {
+    discover(dirs, []{return false;}, [&](const auto &batch){ added += addDiscovered(batch); });
+    finishScan(dirs);
+    return added;
+}
+
+void MediaLibrary::discover(const QStringList &dirs, const std::function<bool()> &cancel,
+                            const std::function<void(QJsonObject)> &batch) const
+{
+    QStringList roots = m_scanDirs + dirs;
+    roots.removeDuplicates();
+    QJsonObject found;
+    for (const auto &dir : std::as_const(roots)) {
+        if (cancel()) return;
         if (!QFileInfo(dir).isDir()) {
             qWarning() << "Scan dir ne postoji:" << dir;
             continue;
         }
         QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
+        while (!cancel() && it.hasNext()) {
             const QString path = it.next();
             const QString ext = QFileInfo(path).suffix().toLower();
             if (m_items.contains(path) || !(VIDEO_EXTS.contains(ext) || AUDIO_EXTS.contains(ext)))
                 continue;
-            m_items[path] = createItem(path);
-            ++added;
+            found[path] = createItem(path);
+            if (found.size() >= 128) {
+                batch(found);
+                found = {};
+            }
         }
     }
+    if (!found.isEmpty() && !cancel()) batch(found);
+}
+
+int MediaLibrary::addDiscovered(const QJsonObject &batch)
+{
+    int count = 0;
+    for (auto it = batch.begin(); it != batch.end(); ++it) {
+        if (m_items.contains(it.key())) continue;
+        m_items[it.key()] = it.value();
+        ++count;
+    }
+    if (count) m_dirty = true;
+    return count;
+}
+
+void MediaLibrary::finishScan(const QStringList &dirs)
+{
+    m_scanDirs += dirs;
+    m_scanDirs.removeDuplicates();
     m_lastScan = now();
     m_dirty = true;
     save();
-    qInfo() << "Scan završen:" << added << "novih, ukupno" << m_items.size();
-    return added;
 }
 
 void MediaLibrary::recordPlay(const QString &path)
@@ -171,15 +203,9 @@ QList<QJsonObject> MediaLibrary::items(Category category, const QString &search)
 
 void MediaLibrary::save()
 {
-    QDir().mkpath(QFileInfo(m_path).absolutePath());
-    QSaveFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly)) {
-        qWarning() << "Library DB save greška:" << f.errorString();
-        return;
-    }
-    f.write(QJsonDocument(QJsonObject{{"items", m_items}, {"scan_dirs", QJsonArray::fromStringList(m_scanDirs)},
-                                      {"last_scan", m_lastScan}}).toJson());
-    if (f.commit())
+    const QJsonObject local{{"items",m_items},{"scan_dirs",QJsonArray::fromStringList(m_scanDirs)},
+                            {"last_scan",m_lastScan}};
+    if (Profile::save(m_path,m_base,local,[](QJsonObject &) {}))
         m_dirty = false;
 }
 

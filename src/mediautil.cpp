@@ -11,17 +11,20 @@ using RE = QRegularExpression;
 QString cleanSubtitleQuery(const QString &raw)
 {
     QString q = raw;
+    q.replace(RE(R"(\(((?:19|20)\d{2})\))"), "\\1");
     q.replace('.', ' ').replace('_', ' ');
     q.remove(RE(R"([\[\(][^\]\)]*[\]\)])"));   // [YTS.BZ], (2026)...
-    static const RE tags(R"(\b(720p|1080p|2160p|4k|uhd|web|webrip|web-?dl|bluray|blu-?ray|brrip|bdrip|)"
+    static const RE tags(R"(\b(720p|1080p|2160p|4k|uhd|webrip|web-?dl|bluray|blu-?ray|brrip|bdrip|)"
                          R"(hdtv|hdrip|dvdrip|dvdscr|cam|ts|tc|x264|x265|h\.?264|h\.?265|hevc|avc|)"
                          R"(aac\d*[\. ]?\d*|ac3|eac3|atmos|dts|truehd|flac|mp3|remux|proper|repack|extended|unrated|)"
                          R"(yts|yify|rarbg|ettv|eztv|sparks|\d+ch|\d+\.\d+ch|5\.1|7\.1|2\.0)\b)",
                          RE::CaseInsensitiveOption | RE::UseUnicodePropertiesOption);
+    q.remove(RE(R"(\s+WEB\s*$)"));
+    const bool hasTags = tags.match(q).hasMatch();
     q.remove(tags);
-    q.remove(RE(R"([\-–—]+\s*\w*\s*$)", RE::UseUnicodePropertiesOption));   // "-GRUPA" na kraju
+    if (hasTags) q.remove(RE(R"([\-–—]+\s*\w*\s*$)", RE::UseUnicodePropertiesOption));   // "-GRUPA" na kraju
     q.replace(RE(R"((\b\d{4}\b)\s+[A-Z]{2,}\s*$)"), "\\1");                  // "2026 BONE" → "2026"
-    const auto m = RE(R"((S\d{1,2}E\d{1,2}))", RE::CaseInsensitiveOption).match(q);
+    const auto m = RE(R"((S\d{1,2}E\d{1,3}(?!\d)))", RE::CaseInsensitiveOption).match(q);
     if (m.hasMatch())
         q = q.left(m.capturedStart()) + " " + m.captured(1);   // ime + S01E01
     q.replace(RE(R"([\-–—]+)"), " ");
@@ -34,7 +37,7 @@ QString seriesQuery(const QString &raw)
     q.replace('.', ' ').replace('_', ' ');
     q.remove(RE(R"([\[\(][^\]\)]*[\]\)])"));
     q.replace(RE(R"([\-–—]+)"), " ");
-    const auto m = RE(R"(S\d{1,2}E\d{1,2})", RE::CaseInsensitiveOption).match(q);
+    const auto m = RE(R"(S\d{1,2}E\d{1,3}(?!\d))", RE::CaseInsensitiveOption).match(q);
     if (m.hasMatch())
         q = q.left(m.capturedStart());
     q = q.simplified();
@@ -69,7 +72,7 @@ ParsedName parseMediaFilename(const QString &fileName)
         return s.trimmed();
     };
 
-    const auto ep = RE(R"([Ss](\d{1,2})[Ee](\d{1,2}))").match(name);
+    const auto ep = RE(R"([Ss](\d{1,2})[Ee](\d{1,3})(?!\d))").match(name);
     if (ep.hasMatch()) {
         p.season = ep.captured(1).toInt();
         p.episode = ep.captured(2).toInt();
@@ -85,13 +88,15 @@ ParsedName parseMediaFilename(const QString &fileName)
     QString t = name;
     for (QChar c : {'.', '_', '-', '[', ']', '(', ')'})
         t.replace(c, ' ');
-    t.remove(RE(R"(\b(1080p|720p|2160p|4[kK]|[xXhH]\.?26[45]|BluRay|WEB|HDTV|BRRip|DVDRip|HEVC|AAC|DTS|REMUX)\b.*)",
+    t.remove(RE(R"(\b(1080p|720p|2160p|4[kK]|[xXhH]\.?26[45]|BluRay|WEB-?DL|WEBRip|HDTV|BRRip|DVDRip|HEVC|AAC|DTS|REMUX)\b.*)",
                 RE::CaseInsensitiveOption));
     p.title = t.trimmed();
     return p;
 }
 
 // Raw/gzip inflate preko zlib-a; windowBits: 15+16 = gzip, -15 = raw deflate (zip)
+static const qsizetype MAX_INFLATED = 20 * 1024 * 1024;   // titl nikad nije ovoliki — zaštita od "zip bombe"
+
 static QByteArray inflate(const QByteArray &in, int windowBits)
 {
     z_stream zs{};
@@ -107,7 +112,7 @@ static QByteArray inflate(const QByteArray &in, int windowBits)
         zs.avail_out = sizeof(buf);
         rc = ::inflate(&zs, Z_NO_FLUSH);
         out.append(buf, int(sizeof(buf) - zs.avail_out));
-    } while (rc == Z_OK);
+    } while (rc == Z_OK && out.size() <= MAX_INFLATED);
     inflateEnd(&zs);
     return rc == Z_STREAM_END ? out : QByteArray();
 }
@@ -119,7 +124,8 @@ QByteArray gunzip(const QByteArray &data)
     return inflate(data, 15 + 16);
 }
 
-QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName)
+QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName, const QString &video,
+                              const QString &language, const std::function<int(const QStringList &)> &choose)
 {
     // Kraj centralnog direktorijuma (EOCD) → lista fajlova sa tačnim veličinama
     const int eocd = zip.lastIndexOf(QByteArray("PK\x05\x06", 4));
@@ -130,7 +136,16 @@ QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName)
     qint64 pos = qFromLittleEndian<quint32>(d + eocd + 16);
     static const QStringList SUB_EXTS = {".srt", ".ass", ".ssa", ".sub", ".vtt"};
 
-    for (int i = 0; i < count && pos + 46 <= zip.size(); ++i) {
+    struct Candidate { QString name; qint64 offset; quint32 size; quint16 method; int score; };
+    QList<Candidate> entries;
+    const auto target = parseMediaFilename(video);
+    QStringList aliases{language.toLower()};
+    if (language == "sr") aliases << "srp" << "srb" << "serbian" << "srpski";
+    if (language == "hr") aliases << "hrv" << "croatian" << "hrvatski";
+    if (language == "bs") aliases << "bos" << "bosnian" << "bosanski";
+    if (language == "en") aliases << "eng" << "english";
+    const RE split(R"([^\p{L}\d]+)", RE::UseUnicodePropertiesOption);
+    for (int i = 0; i < count && pos + 46 <= zip.size(); ++i) {   // ofseti iz arhive su nepouzdani — sve u qint64
         if (qFromLittleEndian<quint32>(d + pos) != 0x02014b50)
             return {};
         const quint16 method = qFromLittleEndian<quint16>(d + pos + 10);
@@ -138,28 +153,55 @@ QByteArray firstSubtitleFromZip(const QByteArray &zip, QString *fileName)
         const quint16 nameLen = qFromLittleEndian<quint16>(d + pos + 28);
         const quint16 extraLen = qFromLittleEndian<quint16>(d + pos + 30);
         const quint16 commentLen = qFromLittleEndian<quint16>(d + pos + 32);
-        const quint32 localOffset = qFromLittleEndian<quint32>(d + pos + 42);
+        const qint64 localOffset = qFromLittleEndian<quint32>(d + pos + 42);
+        if (pos + 46 + nameLen > zip.size())
+            return {};
         const QString name = QString::fromUtf8(d + pos + 46, nameLen);
         pos += 46 + nameLen + extraLen + commentLen;
 
         if (!std::any_of(SUB_EXTS.begin(), SUB_EXTS.end(), [&](const QString &e) { return name.endsWith(e, Qt::CaseInsensitive); }))
             continue;
-        if (localOffset + 30 > quint32(zip.size()))
-            return {};
-        const qint64 dataStart = localOffset + 30 + qFromLittleEndian<quint16>(d + localOffset + 26)
-                                 + qFromLittleEndian<quint16>(d + localOffset + 28);
-        const QByteArray raw = zip.mid(dataStart, compSize);
-        const QByteArray content = method == 0 ? raw : method == 8 ? inflate(raw, -15) : QByteArray();
-        if (content.isEmpty())
-            continue;
-        if (fileName)
-            *fileName = QFileInfo(name).fileName();
-        return content;
+        if (method != 0 && method != 8) continue;
+        const auto parsed = parseMediaFilename(name);
+        if (target.episode && parsed.episode &&
+            (parsed.season != target.season || parsed.episode != target.episode)) continue;
+        int score = target.episode && parsed.episode ? 10 : 0;
+        const auto words = name.toLower().split(split,Qt::SkipEmptyParts);
+        for (const auto &alias : std::as_const(aliases))
+            if (words.contains(alias)) { score += 3; break; }
+        if (!target.title.isEmpty() && parsed.title.startsWith(target.title,Qt::CaseInsensitive)) ++score;
+        entries.append({name,localOffset,compSize,method,score});
     }
-    return {};
+    if (entries.isEmpty()) return {};
+    std::stable_sort(entries.begin(),entries.end(),[](const Candidate &a,const Candidate &b){return a.score>b.score;});
+    int selected = 0;
+    if (entries.size()>1 && entries[0].score == entries[1].score && choose) {
+        QStringList names;
+        for (const auto &entry : std::as_const(entries)) names << entry.name;
+        selected = choose(names);
+        if (selected < 0 || selected >= entries.size()) return {};
+    }
+    const auto &entry = entries[selected];
+    const auto offset = entry.offset;
+    if (offset + 30 > zip.size() || qFromLittleEndian<quint32>(d+offset) != 0x04034b50) return {};
+    const qint64 start = offset + 30 + qFromLittleEndian<quint16>(d+offset+26)
+                        + qFromLittleEndian<quint16>(d+offset+28);
+    if (start + entry.size > zip.size()) return {};
+    const auto raw = zip.mid(start,entry.size);
+    if (fileName) *fileName = QFileInfo(entry.name).fileName();
+    return entry.method == 0 ? raw : inflate(raw,-15);
 }
 
 QString safeFileName(QString name)
 {
-    return name.replace(RE(R"([<>:"/\\|?*])"), "_");
+    // Ime dolazi sa servera: bez putanje, bez skrivenih fajlova (.bashrc) i uvek kao titl —
+    // inače bi "Film.mkv" ili ".profile" pregazio fajl pored videa
+    name.replace(RE(R"([<>:"/\\|?*\x00-\x1f])"), "_");
+    name.remove(RE(R"(^[.\s]+)"));
+    if (name.isEmpty())
+        name = "subtitle";
+    static const QStringList SUB_EXTS = {"srt", "ass", "ssa", "sub", "vtt", "smi"};
+    if (!SUB_EXTS.contains(QFileInfo(name).suffix().toLower()))
+        name += ".srt";
+    return name;
 }

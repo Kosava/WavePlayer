@@ -1,6 +1,8 @@
+#include "profilejson.h"
 #include "resumestore.h"
 
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -12,13 +14,23 @@
 
 ResumeStore::ResumeStore(const QString &path) : m_path(path)
 {
+    Profile::protect(m_path);
     QFile f(m_path);
     if (!f.open(QIODevice::ReadOnly))
         return;
     const QJsonObject raw = QJsonDocument::fromJson(f.readAll()).object();
+    m_base = raw;
+    m_subtitles = raw.value("_subtitles").toObject();
     for (auto it = raw.begin(); it != raw.end(); ++it)
         if (it.value().isObject() && it.value().toObject().contains("pos"))
-            m_data[it.key()] = it.value();
+        {
+            const auto key = it.key();
+            if (key.contains("://") || key.startsWith("magnet:")) {
+                m_data[keyFor(key)] = it.value();
+                m_dirty = true;
+            } else m_data[key] = it.value();
+        }
+    if (m_dirty) flush(true);
 }
 
 void ResumeStore::flush(bool force)
@@ -28,24 +40,55 @@ void ResumeStore::flush(bool force)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (!force && now - m_lastFlush < FLUSH_INTERVAL_MS)
         return;
-    QDir().mkpath(QFileInfo(m_path).absolutePath());
-    QSaveFile f(m_path);
-    if (f.open(QIODevice::WriteOnly)) {
-        f.write(QJsonDocument(m_data).toJson(QJsonDocument::Compact));
-        if (f.commit()) {
-            m_dirty = false;
-            m_lastFlush = now;
-            return;
+    auto local = m_data;
+    local.insert("_subtitles",m_subtitles);
+    if (Profile::save(m_path,m_base,local,[](QJsonObject &all) {
+        auto subs = all.take("_subtitles").toObject();
+        for (const auto &key : all.keys())
+            if (key.contains("://") || key.startsWith("magnet:")) all.remove(key);
+        for (auto *entries : {&all,&subs}) {
+            while (entries->size() > MAX_ENTRIES) {
+                auto oldest = entries->constBegin();
+                for (auto it = oldest; it != entries->constEnd(); ++it)
+                    if (it.value().toObject()["t"].toInteger() < oldest.value().toObject()["t"].toInteger()) oldest = it;
+                entries->remove(oldest.key());
+            }
         }
+        if (!subs.isEmpty()) all.insert("_subtitles",subs);
+    })) {
+        m_dirty = false;
+        m_lastFlush = now;
     }
-    qWarning() << "Resume: snimanje neuspešno:" << f.errorString();
 }
 
 QString ResumeStore::keyFor(const QString &path)
 {
     if (path.contains("://") || path.startsWith("magnet:"))
-        return path;
+        return "stream-" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(),QCryptographicHash::Sha256).toHex());
     return QFileInfo(path).absoluteFilePath();
+}
+
+static QString subtitleKey(const QString &path)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(ResumeStore::keyFor(path).toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+QJsonObject ResumeStore::subtitle(const QString &path) const
+{
+    return m_subtitles.value(subtitleKey(path)).toObject().value("choice").toObject();
+}
+
+void ResumeStore::setSubtitle(const QString &path, QJsonObject choice)
+{
+    if (path.isEmpty() || choice.isEmpty() || subtitle(path) == choice) return;
+    m_subtitles.insert(subtitleKey(path), QJsonObject{{"choice", choice}, {"t", QDateTime::currentMSecsSinceEpoch()}});
+    while (m_subtitles.size() > MAX_ENTRIES) {
+        auto oldest = m_subtitles.constBegin();
+        for (auto it = oldest; it != m_subtitles.constEnd(); ++it)
+            if (it.value().toObject()["t"].toInteger() < oldest.value().toObject()["t"].toInteger()) oldest = it;
+        m_subtitles.remove(oldest.key());
+    }
+    m_dirty = true;
 }
 
 std::optional<Progress> ResumeStore::get(const QString &path) const

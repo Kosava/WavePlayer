@@ -15,6 +15,7 @@ public:
     struct Entry {
         WavePlugin *plugin = nullptr;   // vlasnik je QPluginLoader (root instanca)
         QString path;
+        QString name;
         bool enabled = false;
         QString error;
     };

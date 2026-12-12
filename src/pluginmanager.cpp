@@ -25,6 +25,20 @@ void PluginManager::loadAll(const QStringList &dirs)
             Entry e;
             e.path = fi.absoluteFilePath();
             QPluginLoader loader(e.path);
+            const auto meta = loader.metaData();
+            e.name = meta["MetaData"].toObject()["name"].toString();
+            if (meta["IID"].toString() != WavePlugin_iid || e.name.isEmpty()) {
+                e.name.clear();
+                e.error = "Potreban WavePlayer IID i metadata.json sa poljem name";
+                m_entries << e;
+                continue;
+            }
+            if (seen.contains(e.name)) continue;
+            if (!m_config.get("plugins.active." + e.name,true).toBool()) {
+                seen << e.name;
+                m_entries << e;
+                continue;
+            }
             e.plugin = qobject_cast<WavePlugin *>(loader.instance());
             if (!e.plugin) {
                 e.error = loader.instance() ? "nije WavePlayer plugin (pogrešan IID/verzija API-ja)" : loader.errorString();
@@ -32,15 +46,15 @@ void PluginManager::loadAll(const QStringList &dirs)
                 m_entries << e;
                 continue;
             }
-            const QString name = e.plugin->name();
-            if (seen.contains(name)) {
-                qInfo() << "Plugin" << name << "već učitan — preskačem" << e.path;
+            const QString name = e.name;
+            if (e.plugin->name() != name) {
+                e.error = "Ime plugina ne odgovara metapodacima";
+                e.plugin = nullptr;
+                m_entries << e;
                 continue;
             }
             seen << name;
-            if (!m_config.get("plugins.active." + name, true).toBool()) {
-                qInfo() << "Plugin isključen u podešavanjima:" << name;
-            } else if (e.plugin->initialize(m_host)) {
+            if (e.plugin->initialize(m_host)) {
                 e.enabled = true;
                 qInfo().noquote() << QString("Plugin učitan: %1 v%2 (%3)").arg(name, e.plugin->version(), e.plugin->description());
             } else {
@@ -86,16 +100,16 @@ void PluginManager::showDialog(QWidget *parent)
         auto *row = new QHBoxLayout;
         QString text = e.plugin ? QString("<b>%1  %2</b>  v%3<br><small>%4</small>")
                                       .arg(e.plugin->icon(), e.plugin->name(), e.plugin->version(), e.plugin->description())
-                                : QString("<b>⚠ %1</b>").arg(QFileInfo(e.path).fileName());
+                                : e.error.isEmpty() ? e.name.toHtmlEscaped() : QString("<b>⚠ %1</b>").arg(QFileInfo(e.path).fileName());
         if (!e.error.isEmpty())
             text += "<br><small style='color:#e50914'>" + e.error.toHtmlEscaped() + "</small>";
         auto *label = new QLabel(text);
         label->setWordWrap(true);
         row->addWidget(label, 1);
-        if (e.plugin) {
+        if (!e.name.isEmpty()) {
             auto *active = new QCheckBox("Aktivan");
-            active->setChecked(m_config.get("plugins.active." + e.plugin->name(), true).toBool());
-            QObject::connect(active, &QCheckBox::toggled, &dlg, [this, name = e.plugin->name(), &dlg](bool on) {
+            active->setChecked(m_config.get("plugins.active." + e.name, true).toBool());
+            QObject::connect(active, &QCheckBox::toggled, &dlg, [this, name = e.name, &dlg](bool on) {
                 m_config.set("plugins.active." + name, on);
                 m_config.save();
                 QMessageBox::information(&dlg, "Plugini", "Promena će biti primenjena nakon restartovanja plejera.");

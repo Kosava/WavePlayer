@@ -13,6 +13,7 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <optional>
@@ -36,11 +37,14 @@ public:
     explicit MpvEngine(QObject *parent = nullptr);
     ~MpvEngine() override;
 
-    bool initialize(qint64 wid);
+    mpv_handle *handle() const { return m_mpv; }
+    bool initialize(qint64 wid, const QString &vo = "gpu,x11");   // vo se menja samo pri pokretanju
     void shutdown();
 
-    bool load(const QString &path);
+    bool load(const QString &path, bool paused = false);   // paused: playback.auto_play isključen
     bool loadSubtitle(const QString &path);
+    QJsonObject subtitleChoice() const;
+    bool restoreSubtitle(const QJsonObject &choice);
     void play();
     void pause();
     std::optional<PlaybackState> togglePause();   // vraća OČEKIVANO novo stanje
@@ -83,12 +87,14 @@ public:
 
     // OSD
     void showText(const QString &text, int durationMs = 1500);
+    bool cinemaOverlay(const class QImage &image, int y, int id = 42);
     void osdOverlay(int id, const QString &assText);
 
     QString getProp(const char *name) const;
     bool setProp(const char *name, const QString &value);
 
 signals:
+    void fileLoaded();
     void stateChanged(PlaybackState state);
     void durationChanged(double duration);
     void errorOccurred(const QString &message);
@@ -101,6 +107,7 @@ private:
     int command(const QList<QByteArray> &args);
     void setState(PlaybackState s);
     void forceSubtitleRerender();
+    void applySecondarySubtitle();   // drugi titl po jeziku (mpv nema secondary-slang)
 
     mpv_handle *m_mpv = nullptr;
     PlaybackState m_state = PlaybackState::Stopped;
@@ -119,4 +126,6 @@ private:
 
     // Poslednji primenjeni subtitle config — da loadSubtitle() ne resetuje stil
     const Config *m_subCfg = nullptr;
+    bool m_subAutoSelect = true;
+    QString m_secondaryLang;   // prazno = dvojni titlovi isključeni
 };

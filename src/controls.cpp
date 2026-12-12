@@ -11,6 +11,7 @@
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QVBoxLayout>
+#include <cmath>
 
 static const double SPEEDS[] = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0};
 
@@ -227,6 +228,14 @@ void ControlBar::setMuted(bool muted)
     QSignalBlocker block(m_mute);
     m_mute->setChecked(muted);
     m_mute->setText(muted ? "🔇" : "🔊");
+}
+
+void ControlBar::setSpeed(double speed)
+{
+    for (int i = 0; i < int(std::size(SPEEDS)); ++i)
+        if (std::abs(SPEEDS[i] - speed) < std::abs(SPEEDS[m_speedIndex] - speed))
+            m_speedIndex = i;
+    m_speed->setText(QString("%1x").arg(speed));
 }
 
 void ControlBar::setFullscreenIcon(bool fullscreen) { m_fullscreen->setText(fullscreen ? "🗗" : "⛶"); }

@@ -16,6 +16,7 @@ static QPushButton *windowButton(const QString &text, const char *name, const QS
 
 TitleBar::TitleBar(QWidget *window) : QFrame(window), m_window(window)
 {
+    window->installEventFilter(this);
     setObjectName("titleBar");
     setFixedHeight(TITLE_HEIGHT);
 
@@ -47,6 +48,13 @@ TitleBar::TitleBar(QWidget *window) : QFrame(window), m_window(window)
     connect(closeBtn, &QPushButton::clicked, m_window, &QWidget::close);
 }
 
+bool TitleBar::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == m_window && event->type() == QEvent::WindowStateChange)
+        setMaximizedIcon(m_window->isMaximized());
+    return QFrame::eventFilter(object, event);
+}
+
 void TitleBar::setTitle(const QString &title) { m_title->setText(title); }
 
 void TitleBar::setMaximizedIcon(bool maximized)
@@ -63,37 +71,6 @@ void TitleBar::toggleMaximize()
     else
         m_window->showNormal();
     setMaximizedIcon(maximize);
-}
-
-void TitleBar::mousePressEvent(QMouseEvent *e)
-{
-    if (e->button() == Qt::LeftButton) {
-        m_dragging = true;
-        m_dragPos = e->globalPosition().toPoint() - m_window->frameGeometry().topLeft();
-        e->accept();
-    }
-    QFrame::mousePressEvent(e);
-}
-
-void TitleBar::mouseMoveEvent(QMouseEvent *e)
-{
-    if (m_dragging && (e->buttons() & Qt::LeftButton)) {
-        // Maksimizovan → vrati u normalnu veličinu pre pomeranja
-        if (m_window->isMaximized()) {
-            m_window->showNormal();
-            setMaximizedIcon(false);
-            m_dragPos = QPoint(m_window->width() / 2, TITLE_HEIGHT / 2);
-        }
-        m_window->move(e->globalPosition().toPoint() - m_dragPos);
-        e->accept();
-    }
-    QFrame::mouseMoveEvent(e);
-}
-
-void TitleBar::mouseReleaseEvent(QMouseEvent *e)
-{
-    m_dragging = false;
-    QFrame::mouseReleaseEvent(e);
 }
 
 void TitleBar::mouseDoubleClickEvent(QMouseEvent *e)

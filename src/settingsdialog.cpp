@@ -1,4 +1,6 @@
+#include <QMessageBox>
 #include "settingsdialog.h"
+#include "frameless.h"
 #include "config.h"
 #include "themes.h"
 #include "welcomewidget.h"   // ClickableFrame
@@ -11,7 +13,6 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
@@ -176,7 +177,7 @@ QLineEdit *SettingsDialog::edit(const QString &key, const QString &placeholder, 
         if (!c.path().isEmpty())   // "Reset to Defaults" (config bez putanje) ne briše ključeve i lozinke
             w->setText(c.get(key, "").toString());
     };
-    m_savers << [=](Config &c) { c.set(key, w->text().trimmed()); };
+    m_savers << [=](Config &c) { c.set(key, key.endsWith("_password") ? w->text() : w->text().trimmed()); };
     return w;
 }
 
@@ -226,6 +227,7 @@ SettingsDialog::SettingsDialog(Config &config, QWidget *parent, Page startPage) 
     title->setObjectName("settingsSectionTitle");
     title->setStyleSheet("font-size: 16px; padding: 4px 6px 12px 6px;");
     side->addWidget(title);
+    Frameless::install(this, this, false);
 
     auto *stack = new QStackedWidget;
     auto *nav = new QButtonGroup(this);
@@ -290,7 +292,7 @@ SettingsDialog::SettingsDialog(Config &config, QWidget *parent, Page startPage) 
     connect(apply, &QPushButton::clicked, this, [this] {
         for (const auto &save : m_savers)
             save(m_config);
-        m_config.save();
+        if (!m_config.save()) QMessageBox::warning(this, "Podešavanja", "Nisu sve promene sačuvane. Proveri sistemski privezak i dozvole profila.");
         accept();
     });
 
@@ -316,20 +318,6 @@ void SettingsDialog::selectTheme(const QString &key)
         it.value()->style()->unpolish(it.value());
         it.value()->style()->polish(it.value());
     }
-}
-
-void SettingsDialog::mousePressEvent(QMouseEvent *e)
-{
-    if (e->button() == Qt::LeftButton)
-        m_dragPos = e->globalPosition().toPoint() - frameGeometry().topLeft();
-    QDialog::mousePressEvent(e);
-}
-
-void SettingsDialog::mouseMoveEvent(QMouseEvent *e)
-{
-    if (e->buttons() & Qt::LeftButton)
-        move(e->globalPosition().toPoint() - m_dragPos);
-    QDialog::mouseMoveEvent(e);
 }
 
 // ═══════════════════════════════════════════
@@ -446,8 +434,10 @@ QWidget *SettingsDialog::videoPage()
             combo("engine.hardware_decoding", {"Auto", "vaapi", "vdpau", "nvdec", "Isključeno"},
                   {"auto", "vaapi", "vdpau", "nvdec", "no"}, "auto"),
             "Koristite GPU za dekodiranje videa");
-    const QStringList vo = {"gpu", "gpu-next", "x11", "wayland"};
-    g1->row("Video output", combo("engine.vo", vo, vo, "gpu"), "MPV video output backend");
+    const QStringList vo = {"gpu", "gpu-next", "x11"};   // wayland bi otvorio poseban prozor
+    auto *output = combo("engine.vo", vo, vo, "gpu");
+    output->setEnabled(!Frameless::wayland());
+    g1->row("Video output", output, Frameless::wayland() ? "Wayland koristi ugrađeni libmpv OpenGL prikaz" : "MPV video output backend (važi posle restarta)");
     g1->row("Deinterlacing", check("engine.deinterlace", false), "Automatski deinterlace za stari sadržaj");
     layout->addWidget(g1);
 
@@ -466,6 +456,11 @@ QWidget *SettingsDialog::subtitlesPage()
     QVBoxLayout *layout;
     auto *page = makePage(layout, "Titlovi",
                           "Kompletna podešavanja titlova — učitavanje, izgled, pozicija i sinhronizacija");
+
+    auto *style = new SettingsGroup("Izgled titlova");
+    auto *tvStyle = check("subtitles.tv_style", false);
+    style->row("TV stil", tvStyle, "Bela slova i poluprovidna crna traka za svaki red. Isključi za povratak na svoj stil.");
+    layout->addWidget(style);
 
     auto *load = new SettingsGroup("Učitavanje titlova");
     load->row("Automatsko učitavanje",
@@ -547,6 +542,10 @@ QWidget *SettingsDialog::subtitlesPage()
              combo("subtitles.justify", {"Auto", "Levo", "Centar", "Desno"}, {"auto", "left", "center", "right"}, "center"),
              "Horizontalno poravnanje višelinijskih titlova");
     layout->addWidget(pos);
+    for (auto *group : {font, colors, pos}) {
+        group->setDisabled(tvStyle->isChecked());
+        connect(tvStyle, &QCheckBox::toggled, group, &QWidget::setDisabled);
+    }
 
     auto *sync = new SettingsGroup("Sinhronizacija");
     sync->row("Kašnjenje titla", dspin("subtitles.delay", 0.0, -30.0, 30.0, 0.1, 1, " sec"),
@@ -633,7 +632,7 @@ QWidget *SettingsDialog::streamingPage()
 
     auto *net = new SettingsGroup("Mreža");
     net->row("Port (od)", spin("torrent.port_min", 6881, 1024, 65535, 1, ""), "Početni port za slušanje");
-    net->row("Port (do)", spin("torrent.port_max", 6891, 1024, 65535, 1, ""));
+    net->row("Port (do)", spin("torrent.port_max", 6891, 1024, 65535, 1, ""), "Ako je početni port zauzet, probaju se sledeći do ovog");
     net->row("DHT", check("torrent.dht_enabled", true), "Distributed Hash Table za pronalaženje peer-ova");
     net->row("Enkripcija", indexCombo("torrent.encryption", {"Isključeno", "Omogućeno", "Forsirano"}, 1),
              "Enkriptovana komunikacija sa peer-ovima");
@@ -658,14 +657,14 @@ QWidget *SettingsDialog::addonsPage()
 
     auto *os = new SettingsGroup("🔑 OpenSubtitles.com (REST API)");
     os->row("Omogući", check(sub + "providers.opensubtitles", true),
-            "Besplatan ključ: opensubtitles.com/consumers (20 preuzimanja dnevno)");
+            "API ključ se dobija na opensubtitles.com/consumers");
     os->row("API ključ", edit(sub + "api_key", "API key...", true));
     os->row("Korisničko ime", edit(sub + "os_username", "Opciono"));
     os->row("Lozinka", edit(sub + "os_password", "Opciono", true));
     layout->addWidget(os);
 
-    auto *free = new SettingsGroup("🌍 Besplatni provajderi");
-    free->row("OpenSubtitles.org", check(sub + "providers.opensubtitles_org", true), "Stari REST API — bez registracije, pretraga po hash-u");
+    auto *free = new SettingsGroup("🌍 Ostali provajderi");
+    free->row("OpenSubtitles.org", check(sub + "providers.legacy_os_org", false), "Stari API ima ograničen pristup. Preporuka je OpenSubtitles.com.");
     free->row("Podnapisi.net", check(sub + "providers.podnapisi", true), "Potpuno besplatan, bez registracije");
     layout->addWidget(free);
 
@@ -699,8 +698,10 @@ QWidget *SettingsDialog::interfacePage()
     auto *page = makePage(layout, "Interfejs", "Podešavanja korisničkog interfejsa");
 
     auto *g1 = new SettingsGroup("Prozor");
-    g1->row("Pamti veličinu prozora", check("ui.remember_size", true), "Sačuvaj poziciju i veličinu pri zatvaranju");
-    g1->row("Pamti poziciju", check("ui.remember_position", true));
+    g1->row("Pamti veličinu prozora", check("ui.remember_size", true), "Sačuvaj veličinu pri zatvaranju");
+    auto *position = check("ui.remember_position", true);
+    position->setEnabled(!Frameless::wayland());
+    g1->row("Pamti poziciju", position, Frameless::wayland() ? "Položaj određuje Wayland. Uvek iznad: WaveWM → Pravila prozora → waveplayer" : "");
     g1->row("Pokreni maksimizovano", check("ui.start_maximized", false));
     layout->addWidget(g1);
 
@@ -757,7 +758,7 @@ QWidget *SettingsDialog::advancedPage()
 
     auto *g1 = new SettingsGroup("MPV opcije");
     const QStringList levels = {"no", "fatal", "error", "warn", "info", "v", "debug"};
-    g1->row("Log nivo", combo("engine.log_level", levels, levels, "warn"), "Nivo logovanja za MPV engine");
+    g1->row("Log nivo", combo("engine.log_level", levels, levels, "warn"), "Nivo mpv poruka u terminalu");
     g1->row("Veličina keša", spin("engine.cache_size_mb", 128, 0, 2048, 64, " MB"), "Keš za mrežne streamove (0 = default)");
     g1->row("Demuxer readahead", dspin("engine.demuxer_readahead", 5.0, 0.0, 60.0, 1.0, 2, " sec"));
     layout->addWidget(g1);

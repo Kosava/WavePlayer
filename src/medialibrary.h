@@ -5,12 +5,17 @@
 
 #include <QJsonObject>
 #include <QStringList>
+#include <functional>
 
 class MediaLibrary {
 public:
     explicit MediaLibrary(const QString &dbPath);
 
     int scan(const QStringList &dirs);   // vraća broj novih stavki
+    void discover(const QStringList &dirs, const std::function<bool()> &cancel,
+                  const std::function<void(QJsonObject)> &batch) const;
+    int addDiscovered(const QJsonObject &batch);
+    void finishScan(const QStringList &dirs);
     void recordPlay(const QString &path);
     void updatePosition(const QString &path, double position, double duration);
     bool toggleFavorite(const QString &path);
@@ -27,6 +32,7 @@ public:
 
 private:
     QString m_path;
+    QJsonObject m_base;
     QJsonObject m_items;   // putanja → stavka
     QStringList m_scanDirs;
     double m_lastScan = 0;

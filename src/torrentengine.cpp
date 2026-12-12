@@ -51,6 +51,7 @@ void TorrentEngine::applyConfig(const Config &cfg)
     m_maxDownload = cfg.get("torrent.max_download_kbps", 0).toInt() * 1024;
     m_maxUpload = cfg.get("torrent.max_upload_kbps", 0).toInt() * 1024;
     m_portMin = cfg.get("torrent.port_min", 6881).toInt();
+    m_portMax = cfg.get("torrent.port_max", 6891).toInt();
     m_seedAfter = cfg.get("torrent.seed_after_download", false).toBool();
     m_seedRatio = cfg.get("torrent.seed_ratio", 1.0).toDouble();
     m_dht = cfg.get("torrent.dht_enabled", true).toBool();
@@ -68,6 +69,7 @@ lt::settings_pack TorrentEngine::sessionSettings() const
     const int enc = m_encryption == 0 ? sp::pe_disabled : m_encryption == 2 ? sp::pe_forced : sp::pe_enabled;
     sp p;
     p.set_str(sp::listen_interfaces, QString("0.0.0.0:%1,[::]:%1").arg(m_portMin).toStdString());
+    p.set_int(sp::max_retry_port_bind, std::max(0, m_portMax - m_portMin));   // zauzet port → probaj sledeće do port_max
     p.set_int(sp::download_rate_limit, std::max(0, m_maxDownload));
     p.set_int(sp::upload_rate_limit, std::max(0, m_maxUpload));
     p.set_int(sp::connections_limit, std::max(10, m_connectionsLimit));
@@ -99,8 +101,7 @@ bool TorrentEngine::addTorrent(const QString &source)
             m_session = std::make_unique<lt::session>(lt::session_params(sessionSettings()));
             qInfo() << "Torrent engine inicijalizovan (libtorrent" << LIBTORRENT_VERSION << ", dir:" << m_downloadDir << ")";
         }
-        removeHandle(false);   // jedan torrent u isto vreme
-        resetTorrentState();
+        cancelPlayback();
 
         lt::add_torrent_params params;
         if (source.startsWith("magnet:"))
@@ -112,15 +113,16 @@ bool TorrentEngine::addTorrent(const QString &source)
         params.storage_mode = m_prealloc ? lt::storage_mode_allocate : lt::storage_mode_sparse;
         params.flags |= lt::torrent_flags::sequential_download;
         m_handle = m_session->add_torrent(params);
+        if (m_retired.removeAll(m_handle)) m_handle.resume();
     } catch (const std::exception &e) {
-        qWarning() << "Greška pri dodavanju torrenta:" << e.what();
+        qWarning() << "Greška pri dodavanju torrenta:";
         m_status.errorMessage = QString::fromUtf8(e.what());
         setState(TorrentState::Error);
         return false;
     }
     setState(TorrentState::LoadingMetadata);
     m_timer.start(1000);
-    qInfo().noquote() << "Torrent dodat:" << source.left(80);
+    qInfo().noquote() << "Torrent dodat:";
     return true;
 }
 
@@ -145,6 +147,20 @@ void TorrentEngine::resetTorrentState()
     m_status = TorrentStatus();
 }
 
+void TorrentEngine::cancelPlayback()
+{
+    m_timer.stop();
+    if (m_handle.is_valid() && m_deleteOnClose) {
+        // Keep the handle for cleanup on exit. Never delete files on Stop.
+        m_handle.unset_flags(lt::torrent_flags::auto_managed);
+        m_handle.pause();
+        m_retired.append(m_handle);
+        m_handle = {};
+    } else removeHandle(false);
+    resetTorrentState();
+    emit statusUpdated();
+}
+
 void TorrentEngine::stop()
 {
     m_timer.stop();
@@ -155,6 +171,9 @@ void TorrentEngine::stop()
 void TorrentEngine::shutdown()
 {
     stop();
+    for (const auto &handle : std::as_const(m_retired))
+        if (handle.is_valid()) m_session->remove_torrent(handle,m_deleteOnClose ? lt::session::delete_files : lt::remove_flags_t{});
+    m_retired.clear();
     m_session.reset();
 }
 
@@ -261,7 +280,11 @@ void TorrentEngine::onMetadataReady()
     const auto ti = m_handle.torrent_file();
     if (!ti)
         return;
-    const lt::file_storage &fs = ti->files();
+#if LIBTORRENT_VERSION_NUM >= 20100
+    const auto &fs = ti->layout();
+#else
+    const auto &fs = ti->files();
+#endif
 
     // Najveći video fajl; ako nema poznatog formata — najveći fajl uopšte
     int best = -1;

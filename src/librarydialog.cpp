@@ -1,3 +1,5 @@
+#include <QtConcurrentRun>
+#include <QFutureWatcher>
 #include "librarydialog.h"
 #include "medialibrary.h"
 #include "resumestore.h"
@@ -74,16 +76,35 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
             refresh();
         }
     });
-    connect(addDir, &QPushButton::clicked, this, [this] {
-        const QString dir = QFileDialog::getExistingDirectory(this, "Dodaj folder u biblioteku", QDir::homePath());
-        if (dir.isEmpty())
-            return;
-        m_info->setText(QString("Dodato %1 novih").arg(m_lib.scan({dir})));
+    auto *watch = new QFutureWatcher<QJsonObject>(this);
+    watch->setPendingResultsLimit(4);
+    connect(this,&QDialog::finished,watch,&QFutureWatcher<QJsonObject>::cancel);
+    connect(watch,&QFutureWatcher<QJsonObject>::resultReadyAt,this,[this,watch](int i) {
+        if (!watch->isCanceled()) m_lib.addDiscovered(watch->resultAt(i));
+    });
+    connect(watch,&QFutureWatcher<QJsonObject>::finished,this,[=,this] {
+        if (!watch->isCanceled()) m_lib.finishScan(watch->property("dirs").toStringList());
+        addDir->setEnabled(true);
+        rescan->setText("🔄  Skeniraj ponovo");
         refresh();
     });
-    connect(rescan, &QPushButton::clicked, this, [this] {
-        m_info->setText(QString("Dodato %1 novih").arg(m_lib.scan({})));
-        refresh();
+    auto scan = [=,this](const QStringList &dirs) {
+        addDir->setEnabled(false);
+        rescan->setText("Otkaži skeniranje");
+        m_info->setText("Skeniranje…");
+        watch->setProperty("dirs",dirs);
+        watch->setFuture(QtConcurrent::run([snapshot=m_lib,dirs](QPromise<QJsonObject> &out) {
+            snapshot.discover(dirs,[&]{return out.isCanceled();},
+                              [&](const QJsonObject &batch){out.addResult(batch);});
+        }));
+    };
+    connect(addDir,&QPushButton::clicked,this,[this,scan] {
+        const auto dir = QFileDialog::getExistingDirectory(this,"Dodaj folder u biblioteku",QDir::homePath());
+        if (!dir.isEmpty()) scan({dir});
+    });
+    connect(rescan,&QPushButton::clicked,this,[watch,scan] {
+        if (watch->isRunning()) watch->cancel();
+        else scan({});
     });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     refresh();

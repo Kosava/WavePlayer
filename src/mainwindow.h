@@ -3,9 +3,11 @@
 // Engine događaji već stižu u GUI nit (videti mpvengine.h).
 
 #include "config.h"
+#include "cinema.h"
 #include "resumestore.h"
 
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <functional>
 
 class ControlBar;
@@ -39,7 +41,7 @@ public:
     // Za MPRIS
     QString currentFile() const { return m_currentFile; }
     bool canNext() const;
-    bool canPrev() const { return m_playlistCurrent > 0; }
+    bool canPrev() const;
     void seekTo(double seconds);
     void setVolumeFromRemote(int volume);
 
@@ -48,6 +50,16 @@ protected:
 
 private:
     void setupUi();
+    bool eventFilter(QObject *obj, QEvent *event) override;
+    void paintCinema();
+    void revealCinema(bool visible);
+    Cinema m_bar;
+    bool m_barVisible = false;
+    double m_barOpacity = 0;
+    QTimer *m_barTimer;
+    QSize m_osdSize;
+    QString m_previousSubPos;
+    int m_barMinute = -1;
     void setupShortcuts();
     void registerActions();
     void applyTheme(const QString &theme);
@@ -79,6 +91,11 @@ private:
     void stepSpeed(int direction);
     void setSpeedOsd(double speed);
     void showOsdInfo();
+    void hideOsdInfo();
+    void refreshOsdInfo();
+    QTimer *m_infoTimer = nullptr;
+    QElapsedTimer m_infoClock;
+    static constexpr int InfoLayer = 43;
     void cycleTrack(const QString &type);
     void setTrack(const QString &type, int id);
     void restartFromBeginning();
@@ -105,6 +122,9 @@ private:
     void showContextMenu(const QPoint &pos);
     void loadSettings();
     void saveSettings();
+    void applyUiConfig();     // podešavanja koja važe odmah (OSD, playlist panel)
+    void onMouseActivity();   // auto-hide: pokaži kontrole/kursor i ponovo pokreni tajmer
+    void autoHide();
 
     Config m_config;
     ResumeStore m_resume;
@@ -117,6 +137,7 @@ private:
     PlaylistPanel *m_playlist;
     ControlBar *m_controls;
     QTimer *m_updateTimer;
+    QTimer *m_hideTimer;
     GamepadControl *m_gamepad;
     Mpris *m_mpris;
     MediaLibrary *m_library;
@@ -130,9 +151,18 @@ private:
     QList<Action> m_actions;
 
     QString m_currentFile;
+    bool m_mediaReady = false;
+    QString m_queuedSubtitle;
+    double m_resumeCardPosition = -1;
+    void mediaLoaded();
+    void rememberSubtitle();
+    void updatePlayerBar();
+    double m_resumeFloor = 0;
+    bool m_torrentPending = false;
+    void openMedia(const QString &path, int index, bool fromTorrent);
     QString m_pendingResume;   // fajl koji čeka seek na zapamćenu poziciju
-    int m_playlistCurrent = -1;
     int m_resumeTick = 0;
     bool m_fullscreen = false;
     QRect m_preFsGeometry;
+    bool m_preFsMaximized = false;
 };

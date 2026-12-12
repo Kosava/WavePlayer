@@ -65,7 +65,7 @@ void SingleInstance::onNewConnection()
                 if (!v.toString().isEmpty())
                     args << v.toString();
             conn->deleteLater();
-            qInfo() << "Poruka od druge instance:" << args;
+            qInfo() << "Poruka od druge instance:" << args.size();
             emit messageReceived(args);
         });
     }

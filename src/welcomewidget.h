@@ -29,6 +29,8 @@ public:
     void setRecentFiles(const QStringList &paths, const QHash<QString, QPair<double, double>> &progress);
 
 signals:
+    void settingsRequested();
+    void playlistRequested();
     void openFileRequested();
     void openTorrentRequested();
     void openUrlRequested();

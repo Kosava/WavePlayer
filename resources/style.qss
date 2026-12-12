@@ -193,6 +193,18 @@ QSlider::handle:horizontal:hover {
     color: {text_accent};
 }
 
+#playlistClose {
+    background-color: transparent;
+    border: none;
+    border-radius: 5px;
+    color: {text_primary};
+    font-size: 22px;
+}
+#playlistClose:hover, #playlistClose:focus {
+    background-color: {rgba:accent_subtle};
+    color: {text_accent};
+}
+
 #searchEdit {
     background-color: {bg_input};
     color: {text_primary};

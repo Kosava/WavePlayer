@@ -1,5 +1,6 @@
 #include "playlistpanel.h"
 #include "mpvengine.h"   // isUrl
+#include "resumestore.h"   // formatTime
 
 #include <QDebug>
 #include <QDir>
@@ -17,6 +18,9 @@
 static const char *MEDIA_FILTER =
     "Media Files (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.mp3 *.flac *.ogg *.wav *.m4a);;"
     "Playlists (*.m3u *.m3u8);;All Files (*)";
+
+static const int CURRENT_ROLE = Qt::UserRole + 1;
+static const int DURATION_ROLE = Qt::UserRole + 2;
 
 static QString displayName(const QString &path)
 {
@@ -37,7 +41,7 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
     layout->setSpacing(8);
 
     auto *header = new QHBoxLayout;
-    header->setSpacing(8);
+    header->setSpacing(4);
     auto *title = new QLabel("Playlist", this);
     title->setObjectName("panelHeader");
     auto *addBtn = new QPushButton("+", this);
@@ -52,6 +56,15 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
     header->addStretch();
     header->addWidget(addBtn);
     header->addWidget(clearBtn);
+    auto *closeBtn = new QPushButton("×", this);
+    closeBtn->setObjectName("playlistClose");
+    closeBtn->setFixedSize(28, 28);
+    closeBtn->setToolTip("Zatvori plejlistu (L)");
+    closeBtn->setAccessibleName("Zatvori plejlistu");
+    closeBtn->setCursor(Qt::PointingHandCursor);
+    header->addSpacing(4);
+    header->addWidget(closeBtn);
+    connect(closeBtn, &QPushButton::clicked, this, &PlaylistPanel::closeRequested);
 
     auto *search = new QLineEdit(this);
     search->setObjectName("searchEdit");
@@ -104,8 +117,40 @@ void PlaylistPanel::setCurrent(int index)
         QFont f = m_list->item(i)->font();
         f.setBold(i == index);
         m_list->item(i)->setFont(f);
+        m_list->item(i)->setData(CURRENT_ROLE, i == index);
     }
+
     m_list->setCurrentRow(index);
+}
+
+void PlaylistPanel::setDuration(int index, double seconds)
+{
+    if (QListWidgetItem *item = m_list->item(index)) {
+        item->setData(DURATION_ROLE, seconds);
+        updateText(index);
+    }
+}
+
+void PlaylistPanel::setShowDuration(bool show)
+{
+    m_showDuration = show;
+    for (int i = 0; i < m_list->count(); ++i)
+        updateText(i);
+}
+
+void PlaylistPanel::updateText(int index)
+{
+    QListWidgetItem *item = m_list->item(index);
+    const double dur = item->data(DURATION_ROLE).toDouble();
+    item->setText(displayName(item->data(Qt::UserRole).toString()) + (m_showDuration && dur > 0 ? "   " + formatTime(dur) : QString()));
+}
+
+int PlaylistPanel::currentIndex() const
+{
+    for (int i = 0; i < m_list->count(); ++i)
+        if (m_list->item(i)->data(CURRENT_ROLE).toBool())
+            return i;
+    return -1;
 }
 
 QString PlaylistPanel::path(int index) const

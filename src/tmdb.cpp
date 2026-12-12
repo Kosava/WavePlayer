@@ -33,7 +33,7 @@ void TmdbClient::get(const QString &path, QUrlQuery query, std::function<void(co
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             const QString msg = QJsonDocument::fromJson(reply->readAll())["status_message"].toString(reply->errorString());
-            qWarning() << "TMDb greška:" << msg;
+            qWarning() << "TMDb greška:" << int(reply->error());
             emit failed(msg);
             return;
         }
@@ -168,7 +168,7 @@ void TmdbClient::fetchImage(const QString &url)
     connect(reply, &QNetworkReply::finished, this, [=, this] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "TMDb slika:" << reply->errorString();
+            qWarning() << "TMDb slika:" << int(reply->error());
             return;
         }
         const QByteArray data = reply->readAll();

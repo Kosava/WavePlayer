@@ -37,6 +37,7 @@ public:
     void setPosition(double position);
     void setVolume(int volume);
     void setMuted(bool muted);
+    void setSpeed(double speed);   // dugme prati brzinu promenjenu tastaturom/menijem
     void setFullscreenIcon(bool fullscreen);
     void setPlaylistChecked(bool checked);
     void setBufferRatio(double ratio);

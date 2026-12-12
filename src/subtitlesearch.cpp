@@ -63,7 +63,8 @@ SubtitleSearch::SubtitleSearch(const Config &config, QObject *parent) : QObject(
 
 QString SubtitleSearch::cfg(const char *key) const
 {
-    return m_config.get(QString("plugins.subtitle_search.") + key, "").toString().trimmed();
+    const QString value = m_config.get(QString("plugins.subtitle_search.") + key, "").toString();
+    return QByteArray(key).endsWith("_password") ? value : value.trimmed();
 }
 
 bool SubtitleSearch::enabled(const char *provider, bool def) const
@@ -78,10 +79,10 @@ QString SubtitleSearch::providerSummary() const
     };
     return "Provajderi:  " + QStringList{
         part("OpenSubtitles", enabled("opensubtitles", true), !cfg("api_key").isEmpty(), "nema API key"),
-        part("OS.org", enabled("opensubtitles_org", true), true, ""),
+        part("OS.org", enabled("legacy_os_org", false), false, "stari API"),
         part("Podnapisi", enabled("podnapisi", true), true, ""),
         part("Subdl", enabled("subdl", false), !cfg("subdl_api_key").isEmpty(), "nema API key"),
-        part("Titlovi.com", enabled("titlovi", false), !cfg("titlovi_username").isEmpty(), "nema login"),
+        part("Titlovi.com", enabled("titlovi", false), !cfg("titlovi_username").isEmpty() && !cfg("titlovi_password").isEmpty(), "nedostaje nalog"),
     }.join("   |   ");
 }
 
@@ -92,30 +93,39 @@ QString SubtitleSearch::providerSummary() const
 void SubtitleSearch::send(const QUrl &url, const Headers &headers, const QByteArray &verb, const QByteArray &body,
                           Done done, int retries)
 {
+    const int gen = m_generation;
     QNetworkRequest req(url);
     req.setRawHeader("User-Agent", USER_AGENT);
-    req.setTransferTimeout(12000);
+    req.setTransferTimeout(8500);
     for (const auto &[k, v] : headers)
         req.setRawHeader(k, v);
-    if (url.host().endsWith("podnapisi.net")) {
+    if (url.host() == "www.podnapisi.net") {
         // Podnapisi server traži starije šifre koje OpenSSL 3 podrazumevano odbija
         QSslConfiguration ssl = QSslConfiguration::defaultConfiguration();
         ssl.setBackendConfigurationOption("CipherString", "DEFAULT@SECLEVEL=1");
         req.setSslConfiguration(ssl);
     }
-    QNetworkReply *reply = m_net.sendCustomRequest(req, verb, body);
+    QNetworkReply *reply = verb == "GET" ? m_net.get(req) : m_net.post(req, body);
     connect(reply, &QNetworkReply::finished, this, [=, this] {
         reply->deleteLater();
+        if (gen != m_generation) return;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool retryable = status >= 500 || status == 429 || (status == 0 && reply->error() != QNetworkReply::NoError);
-        if (retryable && retries > 0) {
+        if (verb == "GET" && retryable && retries > 0 && status != 429) {
             qInfo().noquote() << QString("HTTP %1 za %2 — ponovo za 2 s").arg(status).arg(url.host());
-            QTimer::singleShot(2000, this, [=, this] { send(url, headers, verb, body, done, retries - 1); });
+            QTimer::singleShot(2000, this, [=, this] { if (gen == m_generation) send(url, headers, verb, body, done, retries - 1); });
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
-            qWarning().noquote() << QString("HTTP %1 za %2: %3").arg(status).arg(url.host(), reply->errorString());
-            m_errors << QString("%1: %2").arg(url.host(), status ? QString("HTTP %1").arg(status) : reply->errorString());
+            qWarning().noquote() << QString("HTTP %1 za %2: %3").arg(status).arg(url.host(), QString("mrežna greška %1").arg(int(reply->error())));
+            QString problem = status ? QString("HTTP %1").arg(status) : "veza nije uspostavljena";
+            if (reply->error() == QNetworkReply::HostNotFoundError) problem = "DNS ne može da pronađe server";
+            if (reply->error() == QNetworkReply::SslHandshakeFailedError) problem = "nije uspostavljena TLS veza";
+            if (reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError)
+                problem = "isteklo vreme za odgovor";
+            if (status == 429) problem = "previše zahteva, pokušaj kasnije";
+            if (!(url.host() == "kodi.titlovi.com" && status == 401))
+                m_errors << url.host() + ": " + problem;
         }
         done(reply->error() == QNetworkReply::NoError ? status : (status ? status : -1), reply->readAll());
     });
@@ -130,16 +140,41 @@ void SubtitleSearch::search(const QString &query, const QStringList &langs, cons
     const int gen = ++m_generation;
     m_results.clear();
     m_errors.clear();
+    m_summary.clear();
     m_pending = 0;
 
     const QFileInfo fi(filePath);
     const QString hash = fi.isFile() ? openSubtitlesHash(filePath) : QString();
     const QString raw = query.isEmpty() ? fi.completeBaseName() : query;
     const QString clean = cleanSubtitleQuery(raw);
-    const QString shortQ = seriesQuery(raw);
+    QString shortQ = clean;
+    shortQ.remove(QRegularExpression(R"(\s+(?:19|20)\d{2}$)"));
     if (clean.isEmpty()) {
+        m_errors << "Upiši naziv filma ili serije bez oznaka kvaliteta.";
         emit searchFinished({});
         return;
+    }
+
+    // Exact sidecars, including Film.sr.srt and Film.sr.forced.ass.
+    if (fi.isFile() && clean.compare(cleanSubtitleQuery(fi.completeBaseName()), Qt::CaseInsensitive) == 0) {
+        const QString prefix = fi.completeBaseName() + ".";
+        for (const auto &file : fi.dir().entryInfoList(QDir::Readable | QDir::Files, QDir::Name)) {
+            const QString ext = file.suffix().toLower();
+            if (!QStringList{"srt","vtt","ass","ssa","sub"}.contains(ext)
+                || !file.fileName().startsWith(prefix, Qt::CaseInsensitive)) continue;
+            const auto suffix = file.completeBaseName().mid(prefix.size()).section('.',0,0).toLower();
+            const auto lang = LANG_2_TO_3.key(suffix, suffix);
+            if (LANG_2_TO_3.contains(lang) && !langs.contains(lang)) continue;
+            SubtitleResult r;
+            r.localPath = r.downloadUrl = file.absoluteFilePath();
+            r.provider = "Lokalno";
+            r.title = r.filename = file.fileName();
+            r.format = ext;
+            r.language = lang;
+            r.languageName = LANG_2_TO_3.contains(lang) ? langName(lang) : "—";
+            m_results << r;
+        }
+        if (!m_results.isEmpty()) emit partialResults(m_results);
     }
 
     auto collect = [this, gen](const QString &name) -> Collect {
@@ -148,46 +183,63 @@ void SubtitleSearch::search(const QString &query, const QStringList &langs, cons
             if (gen != m_generation)
                 return;   // zakasneli odgovor stare pretrage
             qInfo().noquote() << QString("%1: %2 rezultata").arg(name).arg(r.size());
+            m_summary << QString("%1 (%2)").arg(name).arg(r.size());
             m_results += r;
-            if (--m_pending > 0)
-                return;
+            --m_pending;
+            if (m_pending > 0 && r.isEmpty()) return;
             // Deduplikacija + sortiranje: hash match, broj preuzimanja, ocena
             SubtitleResults unique;
             QSet<QString> seen;
             for (const SubtitleResult &s : std::as_const(m_results))
-                if (!seen.contains(s.downloadUrl + "|" + s.language)) {
+                if (!s.downloadUrl.isEmpty() && !seen.contains(s.downloadUrl + "|" + s.language)) {
                     seen.insert(s.downloadUrl + "|" + s.language);
                     unique << s;
                 }
             std::stable_sort(unique.begin(), unique.end(), [](const SubtitleResult &a, const SubtitleResult &b) {
+                if (a.localPath.isEmpty() != b.localPath.isEmpty()) return !a.localPath.isEmpty();
                 return std::tie(b.hashMatch, b.downloads, b.rating) < std::tie(a.hashMatch, a.downloads, a.rating);
             });
-            emit searchFinished(unique);
+            if (m_pending == 0) emit searchFinished(unique);
+            else emit partialResults(unique);
         };
     };
 
     for (const QString &lang : langs) {
         if (enabled("opensubtitles", true) && !cfg("api_key").isEmpty())
-            searchOsCom(clean, lang, hash, collect("OpenSubtitles.com"));
-        if (enabled("opensubtitles_org", true))
-            searchOsOrg(clean, lang, hash, fi.isFile() ? fi.size() : 0, collect("OpenSubtitles.org"));
+            searchOsCom(clean, lang, hash, collect("OS.com " + lang));
+        if (enabled("legacy_os_org", false))
+            searchOsOrg(clean, lang, hash, fi.isFile() ? fi.size() : 0, collect("OS.org " + lang));
         if (enabled("podnapisi", true)) {
-            Collect done = collect("Podnapisi");
-            podnapisiPage(clean, lang, 1, {}, [=, this](const SubtitleResults &r) {
-                if (r.isEmpty() && !shortQ.isEmpty() && shortQ != clean)   // kraći upit kao rezerva
-                    podnapisiPage(shortQ, lang, 1, {}, done);
-                else
-                    done(r);
-            });
+            const QStringList variants = lang == "sr" ? QStringList{"sr-Latn","sr"} : QStringList{lang};
+            for (const auto &variant : variants) {
+                Collect done = collect("Podnapisi " + variant);
+                podnapisiPage(clean, variant, 1, {}, [=, this](const SubtitleResults &r) {
+                    if (gen != m_generation) return;
+                    if (r.isEmpty() && !shortQ.isEmpty() && shortQ != clean)
+                        podnapisiPage(shortQ, variant, 1, {}, done);
+                    else done(r);
+                });
+            }
         }
         if (enabled("subdl", false) && !cfg("subdl_api_key").isEmpty())
-            searchSubdl(clean, lang, collect("Subdl"));
-        if (enabled("titlovi", false) && !cfg("titlovi_username").isEmpty())
-            searchTitlovi(clean, lang, false, collect("Titlovi.com"));
+            searchSubdl(clean, lang, collect("Subdl " + lang));
+    }
+    if (enabled("titlovi", false)) {
+        QStringList supported;
+        for (const auto &lang : langs)
+            if (TITLOVI_LANGS.contains(lang)) supported << lang;
+        if (cfg("titlovi_username").isEmpty() || cfg("titlovi_password").isEmpty())
+            m_errors << "Titlovi.com: u Dodacima unesi korisničko ime i lozinku.";
+        else if (supported.isEmpty())
+            m_errors << "Titlovi.com: izabrani jezik nije podržan.";
+        else
+            searchTitlovi(clean, supported, false, collect("Titlovi.com"));
     }
 
-    if (m_pending == 0)
-        emit searchFinished({});
+    if (m_pending == 0) {
+        if (m_results.isEmpty() && m_errors.isEmpty()) m_errors << "Uključi Podnapisi ili podesi nalog u Dodacima.";
+        emit searchFinished(m_results);
+    }
 }
 
 SubtitleSearch::Headers SubtitleSearch::osComHeaders() const
@@ -301,8 +353,13 @@ void SubtitleSearch::podnapisiPage(const QString &q, const QString &lang, int pa
     QUrl url(PODNAPISI + "/search/advanced");
     url.setQuery(query);
 
-    send(url, {{"Accept", "application/json"}}, "GET", {}, [=, this](int, const QByteArray &body) mutable {
+    send(url, {{"Accept", "application/json"}}, "GET", {}, [=, this](int status, const QByteArray &body) mutable {
         const QJsonObject data = QJsonDocument::fromJson(body).object();
+        if (status != 200 || !data["data"].isArray()) {
+            if (status == 200) m_errors << "Podnapisi: odgovor nije lista titlova.";
+            done(acc);
+            return;
+        }
         for (const QJsonValue &v : data["data"].toArray()) {
             const QJsonObject it = v.toObject();
             const QString id = it["id"].isString() ? it["id"].toString() : QString::number(it["id"].toInteger());
@@ -368,49 +425,73 @@ void SubtitleSearch::titloviLogin(std::function<void(bool)> done)
         return;
     }
     QUrl url(TITLOVI_API + "/gettoken");
-    url.setQuery(QUrlQuery{{"username", cfg("titlovi_username")}, {"password", cfg("titlovi_password")},
-                           {"json", "true"}, {"returnStatusCode", "true"}});
-    send(url, {}, "POST", {}, [=, this](int, const QByteArray &body) {
-        const QJsonObject d = QJsonDocument::fromJson(body).object();
+    // Encode the literal '+' and '%' as data, including in passwords and tokens.
+    auto encoded = [](const QString &v) { return QString::fromLatin1(QUrl::toPercentEncoding(v)); };
+    url.setQuery("username=" + encoded(cfg("titlovi_username")) + "&password=" + encoded(cfg("titlovi_password"))
+                 + "&json=true&returnStatusCode=true", QUrl::StrictMode);
+    send(url, {}, "POST", {}, [=, this](int status, const QByteArray &body) {
+        const auto d = QJsonDocument::fromJson(body).object();
         m_titloviToken = d["Token"].toString();
-        m_titloviUserId = d["UserId"].toInteger();
-        if (m_titloviToken.isEmpty())
-            qWarning() << "Titlovi.com login:" << d["Message"].toString("neuspešan");
-        else
-            qInfo() << "Titlovi.com: login uspešan (userid=" << m_titloviUserId << ")";
-        done(!m_titloviToken.isEmpty());
+        m_titloviUserId = d["UserId"].toVariant().toLongLong();
+        const bool ok = status == 200 && !m_titloviToken.isEmpty() && m_titloviUserId > 0;
+        if (!ok) {
+            m_titloviToken.clear();
+            if (status == 401 || status == 403)
+                m_errors << "Titlovi.com: prijava odbijena. Proveri nalog u Dodacima.";
+            else if (status == 200)
+                m_errors << "Titlovi.com: prijava nije potvrđena. Proveri korisničko ime i lozinku.";
+        }
+        done(ok);
     });
 }
 
-void SubtitleSearch::searchTitlovi(const QString &q, const QString &lang, bool retried, Collect done)
+void SubtitleSearch::searchTitlovi(const QString &q, const QStringList &languages, bool retried, Collect done,
+                                   int page, SubtitleResults acc)
 {
     titloviLogin([=, this](bool ok) {
         if (!ok) {
-            done({});
+            done(acc);
             return;
         }
+        const auto ep = QRegularExpression(R"(\bS(\d{1,2})E(\d{1,3})\b)", QRegularExpression::CaseInsensitiveOption).match(q);
+        const auto year = QRegularExpression(R"(\s+((?:19|20)\d{2})$)").match(q);
+        QString title = q;
+        if (ep.hasMatch()) title = q.left(ep.capturedStart()).trimmed();
+        else if (year.hasMatch()) title = q.left(year.capturedStart()).trimmed();
+        QStringList names;
+        for (const auto &code : languages) names << TITLOVI_LANGS.value(code);
         QUrl url(TITLOVI_API + "/search");
-        QUrlQuery query{{"token", m_titloviToken}, {"userid", QString::number(m_titloviUserId)}, {"query", q},
-                        {"json", "true"}, {"returnStatusCode", "true"}};
-        if (TITLOVI_LANGS.contains(lang))
-            query.addQueryItem("lang", TITLOVI_LANGS[lang]);
+        QUrlQuery query{{"token", QString::fromLatin1(QUrl::toPercentEncoding(m_titloviToken))},
+                        {"userid", QString::number(m_titloviUserId)}, {"query", title},
+                        {"lang", names.join('|')}, {"json", "true"}, {"returnStatusCode", "true"}};
+        if (ep.hasMatch()) query.addQueryItem("season", QString::number(ep.captured(1).toInt()));
+        if (page > 1) query.addQueryItem("pg", QString::number(page));
         url.setQuery(query);
         send(url, {}, "GET", {}, [=, this](int status, const QByteArray &body) {
-            if (status == 401 && !retried) {   // token istekao — novi login, jednom
+            if (status == 401 && !retried) {
                 m_titloviToken.clear();
-                searchTitlovi(q, lang, true, done);
+                searchTitlovi(q, languages, true, done, page, acc);
                 return;
             }
             const QJsonDocument doc = QJsonDocument::fromJson(body);
+            if (status != 200 || (!doc.isArray() && !doc.object().contains("SubtitleResults")
+                && !doc["ExactMatch"].isArray() && !doc["CloseMatch"].isArray() && !doc["Popular"].isArray())) {
+                if (status == 200 || status == 401)
+                    m_errors << "Titlovi.com: server nije vratio očekivanu listu titlova. Proveri prijavu.";
+                done(acc);
+                return;
+            }
             QJsonArray items = doc.isArray() ? doc.array() : doc["SubtitleResults"].toArray();
             for (const char *k : {"ExactMatch", "CloseMatch", "Popular"})
                 for (const QJsonValue &v : doc[k].toArray())
                     items.append(v);
-            SubtitleResults out;
+            SubtitleResults out = acc;
             for (const QJsonValue &v : items) {
                 if (out.size() >= 25)
                     break;
                 const QJsonObject it = v.toObject();
+                if (ep.hasMatch() && ((it.contains("Season") && num(it["Season"]) != ep.captured(1).toInt())
+                    || (it.contains("Episode") && num(it["Episode"]) != ep.captured(2).toInt()))) continue;
                 const QString id = it["Id"].isString() ? it["Id"].toString() : QString::number(it["Id"].toInteger());
                 QStringList parts;
                 if (!it["Title"].toString().isEmpty())
@@ -424,10 +505,14 @@ void SubtitleSearch::searchTitlovi(const QString &q, const QString &lang, bool r
                 SubtitleResult r;
                 r.title = parts.join(' ');
                 const QString lname = it["Lang"].toString();
-                r.language = TITLOVI_LANGS.key(lname, "sr");
+                r.language = lname == "Cirilica" ? "sr" : TITLOVI_LANGS.key(lname, lname.isEmpty() ? languages.first() : "");
+                if (!languages.contains(r.language)) continue;
                 r.languageName = lname.isEmpty() ? langName(r.language) : lname;
                 r.provider = "Titlovi.com";
-                r.downloadUrl = it["DownloadUrl"].toString(it["Link"].toString());
+                r.downloadUrl = it["DownloadUrl"].toString();
+                if (r.downloadUrl.isEmpty()) r.downloadUrl = it["Link"].toString();
+                if (r.downloadUrl.startsWith('/'))
+                    r.downloadUrl = QUrl("https://titlovi.com/").resolved(QUrl(r.downloadUrl)).toString();
                 if (r.downloadUrl.isEmpty())
                     r.downloadUrl = "https://titlovi.com/downloads/default.ashx?type=1&mediaid=" + id;
                 r.filename = r.title + ".srt";
@@ -435,7 +520,10 @@ void SubtitleSearch::searchTitlovi(const QString &q, const QString &lang, bool r
                 r.downloads = int(num(it["DownloadCount"]));
                 out << r;
             }
-            done(out);
+            if (page < 3 && page < num(doc["PagesAvailable"]) && out.size() < 25)
+                searchTitlovi(q, languages, retried, done, page + 1, out);
+            else
+                done(out);
         });
     });
 }
@@ -446,6 +534,11 @@ void SubtitleSearch::searchTitlovi(const QString &q, const QString &lang, bool r
 
 void SubtitleSearch::download(const SubtitleResult &r, const QString &destDir)
 {
+    if (!r.localPath.isEmpty()) {
+        bool ok = QFileInfo(r.localPath).isReadable();
+        emit downloadFinished(ok, ok ? r.localPath : QString("Titl više nije dostupan."));
+        return;
+    }
     QDir().mkpath(destDir);
     if (r.provider != "OpenSubtitles") {
         Headers headers;
@@ -505,15 +598,25 @@ void SubtitleSearch::fetchAndSave(const SubtitleResult &r, const QString &destDi
             if (name.endsWith(".gz"))
                 name.chop(3);
         } else if (content.startsWith("PK")) {
-            data = firstSubtitleFromZip(content, &name);
+            QString archiveName;
+            data = firstSubtitleFromZip(content, &archiveName, name, r.language, chooseSubtitle);
+            name = QFileInfo(name).completeBaseName() + "." + QFileInfo(archiveName).suffix();
             if (data.isEmpty()) {
-                emit downloadFinished(false, "Arhiva ne sadrži titl (.srt/.ass/.ssa/.sub/.vtt)");
+                emit downloadFinished(false, "Nije izabran odgovarajući titl iz arhive.");
                 return;
             }
         } else {
             data = content;
         }
-        const QString path = destDir + "/" + safeFileName(name);
+        if (data.isEmpty() || data.startsWith(QByteArray::fromHex("1f8b"))
+            || data.trimmed().startsWith("{\"") || data.left(512).toLower().contains("<html")) {
+            emit downloadFinished(false, "Provajder nije poslao ispravan titl.");
+            return;
+        }
+        const QFileInfo target(destDir + "/" + safeFileName(name));
+        QString path = target.absoluteFilePath();
+        for (int i = 2; QFileInfo::exists(path); ++i)
+            path = target.absolutePath() + "/" + target.completeBaseName() + "." + QString::number(i) + "." + target.suffix();
         QSaveFile f(path);
         if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit()) {
             emit downloadFinished(false, "Ne mogu da sačuvam titl: " + f.errorString());
