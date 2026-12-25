@@ -1,4 +1,5 @@
 #include "mpvengine.h"
+#include "i18n.h"
 #include "config.h"
 #include "playerlogic.h"
 
@@ -50,7 +51,7 @@ bool MpvEngine::initialize(qint64 wid, const QString &vo)
 {
     m_mpv = mpv_create();
     if (!m_mpv) {
-        emit errorOccurred("MPV inicijalizacija neuspešna");
+        emit errorOccurred(tx("MPV inicijalizacija neuspešna"));
         return false;
     }
     const std::pair<const char *, const char *> opts[] = {
@@ -80,7 +81,7 @@ bool MpvEngine::initialize(qint64 wid, const QString &vo)
     if (mpv_initialize(m_mpv) < 0) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
-        emit errorOccurred("MPV inicijalizacija neuspešna");
+        emit errorOccurred(tx("MPV inicijalizacija neuspešna"));
         return false;
     }
     qInfo() << "MPV engine inicijalizovan uspešno";
@@ -203,7 +204,7 @@ bool MpvEngine::load(const QString &path, bool paused)
     if (!m_mpv)
         return false;
     if (!isUrl(path) && !QFileInfo::exists(path)) {
-        m_lastError = "Fajl ne postoji: " + path;
+        m_lastError = tx("Fajl ne postoji: ") + path;
         return false;
     }
     m_eofEmitted = false;
@@ -212,7 +213,7 @@ bool MpvEngine::load(const QString &path, bool paused)
     setProp("pause", paused ? "yes" : "no");
     setProp("sid", m_subAutoSelect ? "auto" : "no");   // subtitles.auto_select
     if (command({"loadfile", path.toUtf8()}) < 0) {
-        m_lastError = "loadfile nije uspeo";
+        m_lastError = tx("loadfile nije uspeo");
         return false;
     }
     m_position = m_duration = 0;
@@ -400,7 +401,7 @@ QList<Track> MpvEngine::tracks(const QString &type) const
         QString name = (!lang.isEmpty() && !title.isEmpty()) ? QString("%1 (%2)").arg(title, lang)
                        : !title.isEmpty()                    ? title
                        : !lang.isEmpty()                     ? lang
-                                                             : QString("Track %1").arg(id);
+                                                             : tx("Track %1").arg(id);
         if (type == "sub" && getProp(p + "external") == "yes")
             name += " [ext]";
         const QString codec = getProp(p + "codec");

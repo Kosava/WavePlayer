@@ -1,4 +1,5 @@
 #include "gamepad.h"
+#include "i18n.h"
 #include "config.h"
 
 #include <QApplication>
@@ -163,9 +164,9 @@ GamepadControl::GamepadControl(Config &config, RunAction run, std::function<void
         if (name.isEmpty()) {
             for (const QString &b : m_repeat.keys())
                 stopRepeat(b);
-            m_osd("🎮 Gamepad isključen");
+            m_osd(tx("🎮 Gamepad isključen"));
         } else {
-            m_osd("🎮 Povezan: " + name);
+            m_osd(tx("🎮 Povezan: ") + name);
         }
     });
     load();
@@ -226,7 +227,7 @@ void GamepadControl::stopRepeat(const QString &name)
 void GamepadControl::configure(const Actions &actions, QWidget *parent)
 {
     QDialog dlg(parent);
-    dlg.setWindowTitle("🎮 Gamepad — podešavanja");
+    dlg.setWindowTitle(tx("🎮 Gamepad — podešavanja"));
     dlg.setMinimumSize(560, 620);
     auto *layout = new QVBoxLayout(&dlg);
     layout->setSpacing(10);
@@ -235,23 +236,23 @@ void GamepadControl::configure(const Actions &actions, QWidget *parent)
     auto *status = new QLabel;
     status->setStyleSheet("font-size: 13px; font-weight: bold;");
     auto updateStatus = [this, status] {
-        status->setText(!deviceName().isEmpty() ? "✅ Povezan: " + deviceName()
-                        : m_active             ? "🔍 Tražim kontroler... (poveži ga USB-om ili Bluetooth-om)"
-                                               : "○ Gamepad upravljanje je isključeno");
+        status->setText(!deviceName().isEmpty() ? tx("✅ Povezan: ") + deviceName()
+                        : m_active             ? tx("🔍 Tražim kontroler... (poveži ga USB-om ili Bluetooth-om)")
+                                               : tx("○ Gamepad upravljanje je isključeno"));
     };
     updateStatus();
     layout->addWidget(status);
-    auto *last = new QLabel("Pritisni dugme na kontroleru da vidiš koje je...");
+    auto *last = new QLabel(tx("Pritisni dugme na kontroleru da vidiš koje je..."));
     last->setStyleSheet("font-size: 12px; color: #888;");
     layout->addWidget(last);
 
-    auto *active = new QCheckBox("Uključi upravljanje gamepad-om");
+    auto *active = new QCheckBox(tx("Uključi upravljanje gamepad-om"));
     active->setChecked(m_active);
-    auto *focused = new QCheckBox("Reaguj samo kad je WavePlayer aktivan prozor");
+    auto *focused = new QCheckBox(tx("Reaguj samo kad je WavePlayer aktivan prozor"));
     focused->setChecked(m_onlyFocused);
     layout->addWidget(active);
     layout->addWidget(focused);
-    auto *hdr = new QLabel("Mapiranje dugmadi");
+    auto *hdr = new QLabel(tx("Mapiranje dugmadi"));
     hdr->setStyleSheet("font-size: 13px; font-weight: bold; padding-top: 6px;");
     layout->addWidget(hdr);
 
@@ -264,7 +265,7 @@ void GamepadControl::configure(const Actions &actions, QWidget *parent)
     int row = 0;
     for (const auto &[button, desc] : GamepadDecoder::buttons()) {
         auto *combo = new QComboBox;
-        combo->addItem("— ništa —", QString());
+        combo->addItem(tx("— ništa —"), QString());
         for (const auto &[name, label] : actions)
             combo->addItem(label, name);
         combo->setCurrentIndex(std::max(0, combo->findData(m_mapping.value(button))));
@@ -279,9 +280,9 @@ void GamepadControl::configure(const Actions &actions, QWidget *parent)
     layout->addWidget(scroll, 1);
 
     auto *buttons = new QHBoxLayout;
-    auto *reset = new QPushButton("Vrati podrazumevano");
-    auto *cancel = new QPushButton("Odustani");
-    auto *save = new QPushButton("Sačuvaj");
+    auto *reset = new QPushButton(tx("Vrati podrazumevano"));
+    auto *cancel = new QPushButton(tx("Odustani"));
+    auto *save = new QPushButton(tx("Sačuvaj"));
     save->setDefault(true);
     buttons->addWidget(reset);
     buttons->addStretch();
@@ -295,7 +296,7 @@ void GamepadControl::configure(const Actions &actions, QWidget *parent)
         if (QLabel *l = labels.value(b))
             l->setStyleSheet(pressed ? "font-weight: bold; color: #10b981;" : "");
         if (pressed && combos.contains(b)) {
-            last->setText("Poslednje dugme: " + labels[b]->text());
+            last->setText(tx("Poslednje dugme: ") + labels[b]->text());
             combos[b]->setFocus();
         }
     });

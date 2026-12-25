@@ -1,4 +1,5 @@
 #include "overlay.h"
+#include "i18n.h"
 #include "mpvengine.h"
 #include "resumestore.h"   // formatTime
 #include "themes.h"
@@ -173,13 +174,13 @@ void OsdOverlay::renderVolume()
 void OsdOverlay::showPlay()
 {
     if (m_enabled)
-        m_engine->showText("▶ Play", 800);
+        m_engine->showText(tx("▶ Reprodukcija"), 800);
 }
 
 void OsdOverlay::showPause()
 {
     if (m_enabled)
-        m_engine->showText("⏸ Paused", 800);
+        m_engine->showText(tx("⏸ Pauza"), 800);
 }
 
 void OsdOverlay::showSpeed(double speed)

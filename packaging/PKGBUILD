@@ -14,6 +14,7 @@ url="https://github.com/Kosava/WavePlayer"
 license=('MIT' 'GPL-3.0-or-later')   # GPL: dodatak Jezičar
 depends=('libsecret' 'qt6-base' 'qt6-wayland' 'qt6-svg' 'mpv' 'libtorrent-rasterbar' 'zlib')
 optdepends=('yt-dlp: YouTube pretraga, playliste i puštanje'
+            'qt6-translations: prevod dugmadi u Qt dijalozima'
             'playerctl: upravljanje iz terminala preko MPRIS-a')
 makedepends=('cmake' 'boost' 'cargo')   # libtorrent zaglavlja koriste boost; cargo gradi dodatak Jezičar
 

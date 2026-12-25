@@ -1,4 +1,5 @@
 #include "controls.h"
+#include "i18n.h"
 #include "resumestore.h"   // formatTime
 #include "themes.h"
 
@@ -132,12 +133,12 @@ ControlBar::ControlBar(QWidget *parent) : QFrame(parent)
     progressRow->addWidget(m_durationLabel);
 
     // Red 2: dugmad
-    auto *prev = button("⏮", "controlBtn", 34, "Previous");
-    m_playPause = button("▶", "playPauseBtn", 44, "Play");
-    auto *stop = button("⏹", "controlBtn", 34, "Stop");
-    auto *next = button("⏭", "controlBtn", 34, "Next");
+    auto *prev = button("⏮", "controlBtn", 34, tx("Prethodna stavka"));
+    m_playPause = button("▶", "playPauseBtn", 44, tx("Pusti"));
+    auto *stop = button("⏹", "controlBtn", 34, tx("Stop"));
+    auto *next = button("⏭", "controlBtn", 34, tx("Sledeća stavka"));
 
-    m_mute = button("🔊", "controlBtn", 32, "Mute");
+    m_mute = button("🔊", "controlBtn", 32, tx("Isključi zvuk"));
     m_mute->setCheckable(true);
     m_volume = new QSlider(Qt::Horizontal, this);
     m_volume->setObjectName("volumeSlider");
@@ -148,11 +149,11 @@ ControlBar::ControlBar(QWidget *parent) : QFrame(parent)
     m_speed = new QPushButton("1.0x", this);
     m_speed->setObjectName("textBtn");
     m_speed->setFixedSize(50, 30);
-    m_speed->setToolTip("Playback speed");
-    m_playlist = button("☰", "controlBtn", 32, "Playlist");
+    m_speed->setToolTip(tx("Brzina reprodukcije"));
+    m_playlist = button("☰", "controlBtn", 32, tx("Playlist"));
     m_playlist->setCheckable(true);
-    auto *settings = button("⚙", "controlBtn", 32, "Settings (Ctrl+,)");
-    m_fullscreen = button("⛶", "controlBtn", 32, "Fullscreen");
+    auto *settings = button("⚙", "controlBtn", 32, tx("Podešavanja (Ctrl+,)"));
+    m_fullscreen = button("⛶", "controlBtn", 32, tx("Fullscreen"));
 
     auto *buttons = new QHBoxLayout;
     buttons->setSpacing(8);
@@ -200,7 +201,7 @@ ControlBar::ControlBar(QWidget *parent) : QFrame(parent)
 void ControlBar::setPlaying(bool playing)
 {
     m_playPause->setText(playing ? "⏸" : "▶");
-    m_playPause->setToolTip(playing ? "Pause" : "Play");
+    m_playPause->setToolTip(playing ? tx("Pauziraj") : tx("Pusti"));
 }
 
 void ControlBar::setDuration(double duration)

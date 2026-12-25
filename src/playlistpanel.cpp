@@ -1,4 +1,5 @@
 #include "playlistpanel.h"
+#include "i18n.h"
 #include "mpvengine.h"   // isUrl
 #include "resumestore.h"   // formatTime
 
@@ -16,9 +17,11 @@
 #include <QStringDecoder>
 #include <QVBoxLayout>
 
-static const char *MEDIA_FILTER =
-    "Media Files (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.mp3 *.flac *.ogg *.wav *.m4a);;"
-    "Playlists (*.m3u *.m3u8);;All Files (*)";
+static QString mediaFilter()
+{
+    return tx("Mediji") + " (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.mp3 *.flac *.ogg *.wav *.m4a);;"
+           + tx("Plejliste") + " (*.m3u *.m3u8);;" + tx("Svi fajlovi") + " (*)";
+}
 
 static const int CURRENT_ROLE = Qt::UserRole + 1;
 static const int DURATION_ROLE = Qt::UserRole + 2;
@@ -43,7 +46,7 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
 
     auto *header = new QHBoxLayout;
     header->setSpacing(4);
-    auto *title = new QLabel("Playlist", this);
+    auto *title = new QLabel(tx("Playlist"), this);
     title->setObjectName("panelHeader");
     auto *addBtn = new QPushButton("+", this);
     auto *clearBtn = new QPushButton("🗑", this);
@@ -51,8 +54,8 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
         b->setObjectName("panelBtn");
         b->setFixedSize(28, 28);
     }
-    addBtn->setToolTip("Add files");
-    clearBtn->setToolTip("Clear playlist");
+    addBtn->setToolTip(tx("Dodaj fajlove"));
+    clearBtn->setToolTip(tx("Isprazni plejlistu"));
     header->addWidget(title);
     header->addStretch();
     header->addWidget(addBtn);
@@ -60,8 +63,8 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
     auto *closeBtn = new QPushButton("×", this);
     closeBtn->setObjectName("playlistClose");
     closeBtn->setFixedSize(28, 28);
-    closeBtn->setToolTip("Zatvori plejlistu (L)");
-    closeBtn->setAccessibleName("Zatvori plejlistu");
+    closeBtn->setToolTip(tx("Zatvori plejlistu (L)"));
+    closeBtn->setAccessibleName(tx("Zatvori plejlistu"));
     closeBtn->setCursor(Qt::PointingHandCursor);
     header->addSpacing(4);
     header->addWidget(closeBtn);
@@ -69,7 +72,7 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
 
     auto *search = new QLineEdit(this);
     search->setObjectName("searchEdit");
-    search->setPlaceholderText("Search...");
+    search->setPlaceholderText(tx("Pretraži..."));
     search->setClearButtonEnabled(true);
 
     m_list = new QListWidget(this);
@@ -77,7 +80,7 @@ PlaylistPanel::PlaylistPanel(QWidget *parent) : QFrame(parent)
     m_list->setFrameShape(QFrame::NoFrame);
     m_list->setDragDropMode(QAbstractItemView::InternalMove);
 
-    m_info = new QLabel("0 items", this);
+    m_info = new QLabel(tx("Stavki: %1").arg(0), this);
     m_info->setObjectName("infoLabel");
     m_info->setAlignment(Qt::AlignCenter);
 
@@ -165,12 +168,12 @@ int PlaylistPanel::count() const { return m_list->count(); }
 void PlaylistPanel::updateInfo()
 {
     const int n = m_list->count();
-    m_info->setText(QString("%1 item%2").arg(n).arg(n == 1 ? "" : "s"));
+    m_info->setText(tx("Stavki: %1").arg(n));
 }
 
 void PlaylistPanel::onAddFiles()
 {
-    const QStringList files = QFileDialog::getOpenFileNames(this, "Add Files", QString(), MEDIA_FILTER);
+    const QStringList files = QFileDialog::getOpenFileNames(this, tx("Dodaj fajlove"), QString(), mediaFilter());
     QStringList media;
     for (const QString &f : files) {
         const QString ext = QFileInfo(f).suffix().toLower();

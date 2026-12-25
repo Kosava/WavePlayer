@@ -1,5 +1,6 @@
 #include <QInputDialog>
 #include "subtitledialog.h"
+#include "i18n.h"
 #include "config.h"
 #include "mediautil.h"
 #include "themes.h"
@@ -45,7 +46,7 @@ public:
 SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePath, QWidget *parent)
     : QDialog(parent), m_config(config), m_filePath(filePath), m_search(config)
 {
-    setWindowTitle("🔤 Pretraga titlova");
+    setWindowTitle(tx("🔤 Pretraga titlova"));
     setMinimumSize(780, 520);
     resize(850, 580);
 
@@ -58,7 +59,7 @@ SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePa
     const QString original = QFileInfo(file).completeBaseName();
     const QString cleaned = cleanSubtitleQuery(original);
     m_query = new QLineEdit(cleaned.isEmpty() ? original : cleaned);
-    m_query->setPlaceholderText("Naziv filma ili serije...");
+    m_query->setPlaceholderText(tx("Naziv filma ili serije..."));
     top->addWidget(m_query, 3);
     // Jezici: meni sa checkbox-ovima (QCheckBox u meniju ga ne zatvara pri kliku)
     m_langs = m_config.get("plugins.subtitle_search.languages", QStringList{"sr"}).toStringList();
@@ -90,12 +91,12 @@ SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePa
     }
     m_lang->setMenu(langMenu);
     top->addWidget(m_lang);
-    m_searchBtn = new QPushButton("🔍 Traži");
+    m_searchBtn = new QPushButton(tx("🔍 Traži"));
     m_searchBtn->setMinimumWidth(80);
     top->addWidget(m_searchBtn);
     updateLangButton();
     auto *settingsBtn = new QPushButton("⚙");
-    settingsBtn->setToolTip("Podešavanja provajdera (API ključevi)");
+    settingsBtn->setToolTip(tx("Podešavanja provajdera (API ključevi)"));
     settingsBtn->setFixedWidth(36);
     top->addWidget(settingsBtn);
     layout->addLayout(top);
@@ -106,7 +107,7 @@ SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePa
     layout->addWidget(m_providers);
 
     m_tree = new QTreeWidget;
-    m_tree->setHeaderLabels({"Naziv", "Jezik", "Provajder", "⬇", "⭐", "Format"});
+    m_tree->setHeaderLabels({tx("Naziv"), tx("Jezik"), tx("Provajder"), "⬇", "⭐", tx("Format")});
     m_tree->setRootIsDecorated(false);
     m_tree->setAlternatingRowColors(true);
     m_tree->setSortingEnabled(true);
@@ -133,11 +134,11 @@ SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePa
     applyColors();
     bottom->addWidget(m_hash);
     bottom->addStretch();
-    m_downloadBtn = new QPushButton("⬇ Preuzmi i učitaj");
+    m_downloadBtn = new QPushButton(tx("⬇ Preuzmi i učitaj"));
     m_downloadBtn->setMinimumWidth(140);
     m_downloadBtn->setEnabled(false);
     bottom->addWidget(m_downloadBtn);
-    auto *close = new QPushButton("Zatvori");
+    auto *close = new QPushButton(tx("Zatvori"));
     bottom->addWidget(close);
     layout->addLayout(bottom);
 
@@ -157,32 +158,32 @@ SubtitleSearchDialog::SubtitleSearchDialog(Config &config, const QString &filePa
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
         const int i = selectedIndex();
         m_downloadBtn->setEnabled(!m_downloading && i >= 0);
-        m_downloadBtn->setText(i >= 0 && !m_results.value(i).localPath.isEmpty() ? "Učitaj lokalni titl" : "Preuzmi i učitaj");
+        m_downloadBtn->setText(i >= 0 && !m_results.value(i).localPath.isEmpty() ? tx("Učitaj lokalni titl") : tx("Preuzmi i učitaj"));
         if (i >= 0)
-            m_status->setText(m_results[i].filename + (m_results[i].hashMatch ? "  ✅ Hash match!" : ""));
+            m_status->setText(m_results[i].filename + (m_results[i].hashMatch ? tx("  ✅ Hash match!") : ""));
     });
     connect(&m_search, &SubtitleSearch::partialResults, this, [this](const SubtitleResults &r) {
         if (m_downloading) return;
         onResults(r);
         m_progress->show();
-        m_status->setText(QString("Pronađeno %1 • pretraga se nastavlja").arg(r.size()));
+        m_status->setText(tx("Pronađeno %1 • pretraga se nastavlja").arg(r.size()));
     });
     connect(&m_search, &SubtitleSearch::searchFinished, this, &SubtitleSearchDialog::onResults);
     m_search.chooseSubtitle = [this](const QStringList &names) {
         bool ok = false;
-        const auto name = QInputDialog::getItem(this,"Titlovi","Izaberi titl iz arhive",names,0,false,&ok);
+        const auto name = QInputDialog::getItem(this,tx("Titlovi"),tx("Izaberi titl iz arhive"),names,0,false,&ok);
         return ok ? int(names.indexOf(name)) : -1;
     };
     connect(&m_search, &SubtitleSearch::downloadFinished, this, [this](bool ok, const QString &msg) {
         m_downloading = false;
         m_tree->setEnabled(true);
         m_lang->setEnabled(true);
-        setBusy(false, ok ? "✅ Titl preuzet: " + QFileInfo(msg).fileName() : "❌ Greška: " + msg);
+        setBusy(false, ok ? tx("✅ Titl preuzet: ") + QFileInfo(msg).fileName() : tx("❌ Greška: ") + msg);
         if (ok) {
             m_downloaded = msg;
             accept();
         } else {
-            QMessageBox::warning(this, "Greška pri preuzimanju", msg);
+            QMessageBox::warning(this, tx("Greška pri preuzimanju"), msg);
         }
     });
 
@@ -226,8 +227,8 @@ void SubtitleSearchDialog::applyColors()
 
 void SubtitleSearchDialog::updateLangButton()
 {
-    m_lang->setText(m_langs.isEmpty() ? "Izaberi jezike" : m_langs.size() <= 4 ? "Jezici: " + m_langs.join(", ")
-                                                                         : QString("Jezici (%1)").arg(m_langs.size()));
+    m_lang->setText(m_langs.isEmpty() ? tx("Izaberi jezike") : m_langs.size() <= 4 ? tx("Jezici: ") + m_langs.join(", ")
+                                                                         : tx("Jezici (%1)").arg(m_langs.size()));
     m_lang->setToolTip(m_langs.join(", "));
     m_searchBtn->setEnabled(!m_langs.isEmpty());
 }
@@ -255,14 +256,14 @@ void SubtitleSearchDialog::startSearch()
         m_search.cancel();
         m_tree->clear();
         m_results.clear();
-        setBusy(false, query.isEmpty() ? "Upiši naziv filma ili serije." : "Izaberi bar jedan jezik.");
+        setBusy(false, query.isEmpty() ? tx("Upiši naziv filma ili serije.") : tx("Izaberi bar jedan jezik."));
         return;
     }
     m_tree->clear();
     m_results.clear();
     const QString hash = openSubtitlesHash(m_filePath);
     m_hash->setText(hash.isEmpty() ? QString() : "Hash: " + hash.left(12) + "...");
-    setBusy(true, "Pretraga u toku...");
+    setBusy(true, tx("Pretraga u toku..."));
     m_search.search(query, m_langs, m_filePath);
 }
 
@@ -285,7 +286,7 @@ void SubtitleSearchDialog::onResults(const SubtitleResults &results)
             item->setToolTip(0, r.filename.isEmpty() ? r.title : r.filename);
             item->setText(1, r.languageName);
             const auto style = PROVIDER_STYLE.value(r.provider);
-            item->setText(2, style.first + " " + r.provider);
+            item->setText(2, style.first + " " + tx(r.provider));
             if (!style.second.isEmpty())
                 item->setForeground(2, QColor(style.second));
             item->setText(3, r.downloads <= 0 ? "-" : r.downloads >= 1000 ? QString("%1k").arg(r.downloads / 1000)
@@ -307,17 +308,17 @@ void SubtitleSearchDialog::onResults(const SubtitleResults &results)
             m_tree->setCurrentItem(m_tree->topLevelItem(0));
     }
     m_tree->setSortingEnabled(true);
-    m_downloadBtn->setText(!m_results.value(selectedIndex()).localPath.isEmpty() ? "Učitaj lokalni titl" : "Preuzmi i učitaj");
+    m_downloadBtn->setText(!m_results.value(selectedIndex()).localPath.isEmpty() ? tx("Učitaj lokalni titl") : tx("Preuzmi i učitaj"));
     QStringList errors = m_search.errors();
     errors.removeDuplicates();
     QString message;
     if (results.isEmpty()) {
-        message = "Nema rezultata. Proveri naziv i izabrane jezike.";
+        message = tx("Nema rezultata. Proveri naziv i izabrane jezike.");
         const auto summary = m_search.summary();
         if (!summary.isEmpty()) message += "\n" + summary.mid(0, 6).join("  ·  ");
     } else {
-        message = QString("Pronađeno %1 titlova").arg(results.size());
-        if (hashCount) message += QString("  (%1 hash match)").arg(hashCount);
+        message = tx("Pronađeno %1 titlova").arg(results.size());
+        if (hashCount) message += tx("  (%1 hash match)").arg(hashCount);
     }
     if (!errors.isEmpty()) message += "\n" + errors.join("  |  ");
     setBusy(false, message);
@@ -337,7 +338,7 @@ void SubtitleSearchDialog::downloadSelected()
     const QFileInfo fi(m_filePath);
     const QString dest = fi.isFile() && QFileInfo(fi.absolutePath()).isWritable() ? fi.absolutePath()
                                                                                 : Config::configDir() + "/subtitles";
-    setBusy(true, QString("Preuzimanje: %1 (%2)...").arg(r.title, r.provider));
+    setBusy(true, tx("Preuzimanje: %1 (%2)...").arg(r.title, r.provider));
     m_downloadBtn->setEnabled(false);
     if (fi.isFile() && r.localPath.isEmpty())
         r.filename = fi.completeBaseName() + "." + r.language + "." + r.format;

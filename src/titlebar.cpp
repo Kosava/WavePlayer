@@ -1,4 +1,5 @@
 #include "titlebar.h"
+#include "i18n.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -30,9 +31,9 @@ TitleBar::TitleBar(QWidget *window) : QFrame(window), m_window(window)
     m_title = new QLabel("WavePlayer", this);
     m_title->setObjectName("titleLabel");
 
-    auto *minBtn = windowButton("─", "windowBtn", "Minimize", this);
-    m_maxBtn = windowButton("□", "windowBtn", "Maximize", this);
-    auto *closeBtn = windowButton("✕", "closeBtn", "Close", this);
+    auto *minBtn = windowButton("─", "windowBtn", tx("Umanji"), this);
+    m_maxBtn = windowButton("□", "windowBtn", tx("Uvećaj"), this);
+    auto *closeBtn = windowButton("✕", "closeBtn", tx("Zatvori"), this);
 
     layout->addWidget(icon);
     layout->addSpacing(8);
@@ -60,7 +61,7 @@ void TitleBar::setTitle(const QString &title) { m_title->setText(title); }
 void TitleBar::setMaximizedIcon(bool maximized)
 {
     m_maxBtn->setText(maximized ? "❐" : "□");
-    m_maxBtn->setToolTip(maximized ? "Restore" : "Maximize");
+    m_maxBtn->setToolTip(maximized ? tx("Vrati veličinu") : tx("Uvećaj"));
 }
 
 void TitleBar::toggleMaximize()

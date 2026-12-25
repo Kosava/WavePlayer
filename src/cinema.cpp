@@ -1,4 +1,5 @@
 #include "cinema.h"
+#include "i18n.h"
 #include "resumestore.h"
 #include <QPainter>
 #include <QPainterPath>
@@ -72,7 +73,7 @@ QImage Cinema::draw(int pixels, int height, double opacity)
     const double right = w - pad;
     const bool preview = duration > 0 && (hover == Timeline || pressed == Timeline);
     const double pos = preview ? fraction * duration : position;
-    const QString status = playing ? "REPRODUKCIJA" : "PAUZA";
+    const QString status = playing ? tx("REPRODUKCIJA") : tx("PAUZA");
     pill({pad, 79, 4, 14}, accent, 2);
     label({pad + 13, 73, w - 2 * pad - 215, 25}, status + (detail.isEmpty() ? "" : "   /   " + detail), 13, soft, left,
           true);
@@ -117,45 +118,49 @@ QImage Cinema::draw(int pixels, int height, double opacity)
         if (!path.isEmpty())
             svg({x - 12, 195, 24, 24}, path, color, id == Play);
         if (active && !preview) {
-            const double cx = qBound(pad + 66, x, right - 66);
-            pill({cx - 68, 133, 136, 35}, QColor(19, 19, 22, 247), 9);
-            label({cx - 68, 133, 136, 35}, tip, 14, Qt::white);
+            QFont tipFont("Noto Sans");
+            tipFont.setPixelSize(14);
+            tipFont.setWeight(QFont::Medium);
+            const double half = qMax(136, QFontMetrics(tipFont).horizontalAdvance(tip) + 24) / 2.;
+            const double cx = qBound(pad + half - 2, x, right - half + 2);
+            pill({cx - half, 133, 2 * half, 35}, QColor(19, 19, 22, 247), 9);
+            label({cx - half, 133, 2 * half, 35}, tip, 14, Qt::white);
         }
     };
-    button(Play, pad + 23, playing ? "M6 5H9V19H6Z M15 5H18V19H15Z" : "M7 4L19 12L7 20Z", playing ? "Pauziraj" : "Pusti");
+    button(Play, pad + 23, playing ? "M6 5H9V19H6Z M15 5H18V19H15Z" : "M7 4L19 12L7 20Z", playing ? tx("Pauziraj") : tx("Pusti"));
     for (bool forward : {false, true}) {
         const double x = pad + (forward ? 135 : 81);
         button(forward ? Ahead : Back, x,
                forward ? "M16 2L20 6L16 9 M20 6H11A8 8 0 1 0 20 12" : "M8 2L4 6L8 9 M4 6H13A8 8 0 1 1 4 12",
-               forward ? "Napred 10 s" : "Nazad 10 s");
+               forward ? tx("Napred 10 s") : tx("Nazad 10 s"));
         label({x - 10, 200, 20, 18}, "10", 9, ink, Qt::AlignCenter, true);
     }
     const double speaker = pad + 188;
     button(Sound, speaker,
            QString("M3 9H7L12 5V19L7 15H3Z ") +
                (muted ? "M16 10L21 15M21 10L16 15" : "M16 8Q20 12 16 16M19 5Q26 12 19 19"),
-           muted ? "Uključi zvuk" : "Isključi zvuk");
-    double tx = pad + 222;
+           muted ? tx("Uključi zvuk") : tx("Isključi zvuk"));
+    double volumeX = pad + 222;
     if (w >= 900) {
-        zones[Volume] = {tx, 192, 90, 30};
-        pill({tx, 205, 90, 4}, QColor(255, 255, 255, 70), 2);
+        zones[Volume] = {volumeX, 192, 90, 30};
+        pill({volumeX, 205, 90, 4}, QColor(255, 255, 255, 70), 2);
         const double level = muted ? 0 : 90. * volume / qMax(1, maxVolume);
-        pill({tx, 205, level, 4}, accent, 2);
+        pill({volumeX, 205, level, 4}, accent, 2);
         p.setBrush(ink);
-        p.drawEllipse(QPointF(tx + level, 207), 5, 5);
+        p.drawEllipse(QPointF(volumeX + level, 207), 5, 5);
         if (hover == Volume || pressed == Volume)
-            label({tx, 171, 90, 22}, QString::number(volume) + "%", 13, ink);
-        tx += 115;
+            label({volumeX, 171, 90, 22}, QString::number(volume) + "%", 13, ink);
+        volumeX += 115;
     }
-    label({tx, 188, right - 310 - tx, 38}, duration > 0 ? formatTime(pos) + "  /  " + formatTime(duration) : "LIVE", 16,
+    label({volumeX, 188, right - 310 - volumeX, 38}, duration > 0 ? formatTime(pos) + "  /  " + formatTime(duration) : "LIVE", 16,
           soft, left);
-    button(Speed, right - 287, "", "Brzina", 64);
+    button(Speed, right - 287, "", tx("Brzina"), 64);
     label({right - 318, 187, 62, 40}, QString::number(speed, 'g', 3) + "×", 16, ink, Qt::AlignCenter, true);
-    button(Audio, right - 224, "M3 10V14M7 6V18M12 3V21M17 7V17M21 10V14", "Audio zapis");
-    button(Captions, right - 174, "M3 5H21V19H3Z M6 11H8M11 11H18M6 15H13M16 15H18", "Pronađi titlove");
-    button(List, right - 124, "M4 5H20M4 11H20M4 17H13M17 15L21 18L17 21Z", "Plejlista");
-    button(Settings, right - 74, "M4 7H8M12 7H20M4 17H13M17 17H20M8 5H12V9H8ZM13 15H17V19H13Z", "Podešavanja");
-    button(Exit, right - 23, "M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3", "Izađi iz ekrana");
+    button(Audio, right - 224, "M3 10V14M7 6V18M12 3V21M17 7V17M21 10V14", tx("Audio zapis"));
+    button(Captions, right - 174, "M3 5H21V19H3Z M6 11H8M11 11H18M6 15H13M16 15H18", tx("Pronađi titlove"));
+    button(List, right - 124, "M4 5H20M4 11H20M4 17H13M17 15L21 18L17 21Z", tx("Plejlista"));
+    button(Settings, right - 74, "M4 7H8M12 7H20M4 17H13M17 17H20M8 5H12V9H8ZM13 15H17V19H13Z", tx("Podešavanja"));
+    button(Exit, right - 23, "M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3", tx("Izađi iz ekrana"));
     p.end();
     for (auto &r : zones)
         r = QRectF(r.x() * scale, r.y() * scale + height - image.height(), r.width() * scale, r.height() * scale);
@@ -213,13 +218,13 @@ QImage InfoCard::draw(const Theme &theme, QSize screen, double opacity) const
     text({57, 17, 200, 30}, "WAVEPLAYER", 13, white, true);
     pill({291, 17, 125, 29}, QColor(255, 255, 255, 23), 14);
     pill({304, 28, 7, 7}, light, 3.5);
-    text({319, 17, 94, 29}, resume ? "Nastavak" : playing ? "Reprodukcija" : "Pauza", 12, white, true);
+    text({319, 17, 94, 29}, resume ? tx("Nastavak") : playing ? tx("Reprodukcija") : tx("Pauza"), 12, white, true);
     text({24, 52, 285, 40}, title, 24, white, true);
     text({310, 53, 106, 40}, detail, 15, dim, true, true);
     const bool timed = duration > 0;
     const double fraction = timed ? qBound(0., position / duration, 1.) : 0;
     if (resume) {
-        text({24, 93, 285, 26}, "Nastavljam od " + formatTime(position), 16, white, true);
+        text({24, 93, 285, 26}, tx("Nastavljam od ") + formatTime(position), 16, white, true);
         text({312, 93, 104, 26}, QString::number(qRound(fraction * 100)) + "%", 15, dim, true, true);
     } else {
         text({24, 93, 288, 26},
@@ -246,16 +251,16 @@ QImage InfoCard::draw(const Theme &theme, QSize screen, double opacity) const
         text({158, y, 258, 36}, value.isEmpty() ? "—" : value, 15, white, true, true);
     };
     if (resume) {
-        text({24, 144, 240, 32}, "Preostalo  " + formatTime(duration - position), 14, dim);
+        text({24, 144, 240, 32}, tx("Preostalo  ") + formatTime(duration - position), 14, dim);
         pill({279, 148, 25, 24}, QColor(255, 255, 255, 32), 6);
         text({286, 148, 18, 24}, "R", 14, white, true);
-        text({312, 144, 104, 32}, "Od početka", 14, dim);
+        text({312, 144, 104, 32}, tx("Od početka"), 14, dim);
     } else {
-        row(0, "Slika", video, "M3 4H21V17H3Z M8 21H16M12 17V21");
-        row(1, "Dekodiranje", decoder,
+        row(0, tx("Slika"), video, "M3 4H21V17H3Z M8 21H16M12 17V21");
+        row(1, tx("Dekodiranje"), decoder,
             "M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22");
-        row(2, "Zvuk", audio, "M3 10V14M7 6V18M12 3V21M17 7V17M21 10V14");
-        row(3, "Titlovi", subtitles, "M3 5H21V19H3Z M6 11H8M11 11H18M6 15H13M16 15H18");
+        row(2, tx("Zvuk"), audio, "M3 10V14M7 6V18M12 3V21M17 7V17M21 10V14");
+        row(3, tx("Titlovi"), subtitles, "M3 5H21V19H3Z M6 11H8M11 11H18M6 15H13M16 15H18");
     }
     if (opacity < 1) {
         p.resetTransform();

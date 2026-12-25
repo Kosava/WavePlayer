@@ -1,4 +1,5 @@
 #include "tmdbdialog.h"
+#include "i18n.h"
 #include "config.h"
 #include "themes.h"
 
@@ -25,7 +26,7 @@ static QLabel *label(const QString &css, bool wrap = true)
 TmdbDialog::TmdbDialog(const Config &config, const QString &filePath, QWidget *parent)
     : QDialog(parent), m_tmdb(config), m_filePath(filePath)
 {
-    setWindowTitle("🎬 Metapodaci filma");
+    setWindowTitle(tx("🎬 Metapodaci filma"));
     setMinimumSize(700, 500);
     resize(780, 600);
 
@@ -76,7 +77,7 @@ TmdbDialog::TmdbDialog(const Config &config, const QString &filePath, QWidget *p
     auto *info = new QVBoxLayout;
     info->setSpacing(8);
     m_title = label(QString("font-size: 22px; font-weight: bold; color: %1;").arg(c["text_primary"]));
-    m_title->setText("Učitavanje...");
+    m_title->setText(tx("Učitavanje..."));
     m_genres = label(QString("font-size: 13px; color: %1;").arg(c["text_secondary"]));
     m_rating = label(QString("font-size: 15px; color: %1;").arg(c["accent"]));
     m_runtime = label(QString("font-size: 13px; color: %1;").arg(c["text_secondary"]));
@@ -106,7 +107,7 @@ TmdbDialog::TmdbDialog(const Config &config, const QString &filePath, QWidget *p
     m_cast = label(QString("font-size: 13px; color: %1;").arg(c["text_secondary"]));
     m_loading = label(QString("font-size: 14px; color: %1; padding: 40px;").arg(c["text_muted"]));
     m_loading->setAlignment(Qt::AlignCenter);
-    m_loading->setText("⏳ Preuzimanje metapodataka...");
+    m_loading->setText(tx("⏳ Preuzimanje metapodataka..."));
     for (QLabel *l : {m_overview, m_director, m_cast, m_loading})
         cl->addWidget(l);
     cl->addStretch();
@@ -119,7 +120,7 @@ TmdbDialog::TmdbDialog(const Config &config, const QString &filePath, QWidget *p
     source->setText("TMDb — The Movie Database");
     bl->addWidget(source);
     bl->addStretch();
-    auto *close = new QPushButton("Zatvori");
+    auto *close = new QPushButton(tx("Zatvori"));
     bl->addWidget(close);
     main->addWidget(bottom);
 
@@ -134,15 +135,15 @@ TmdbDialog::TmdbDialog(const Config &config, const QString &filePath, QWidget *p
     connect(&m_tmdb, &TmdbClient::imageReady, this, &TmdbDialog::onImage);
     connect(&m_tmdb, &TmdbClient::notFound, this, [this] {
         m_loading->hide();
-        m_title->setText("Nije pronađeno");
-        m_overview->setText(QString("Nema rezultata za:\n%1\n\nPokušaj sa tačnim nazivom filma.").arg(QFileInfo(m_filePath).fileName()));
+        m_title->setText(tx("Nije pronađeno"));
+        m_overview->setText(tx("Nema rezultata za:\n%1\n\nPokušaj sa tačnim nazivom filma.").arg(QFileInfo(m_filePath).fileName()));
     });
-    connect(&m_tmdb, &TmdbClient::failed, this, [this](const QString &err) { m_loading->setText("⚠ Greška: " + err); });
+    connect(&m_tmdb, &TmdbClient::failed, this, [this](const QString &err) { m_loading->setText(tx("⚠ Greška: ") + err); });
 
     if (!m_tmdb.hasApiKey()) {
         m_title->setText("TMDb");
-        m_loading->setText("⚠ TMDb API ključ nije podešen.\n\nRegistruj se na themoviedb.org i unesi API ključ\n"
-                           "u Podešavanja → Dodaci → TMDb.");
+        m_loading->setText(tx("⚠ TMDb API ključ nije podešen.\n\nRegistruj se na themoviedb.org i unesi API ključ\n"
+                           "u Podešavanja → Dodaci → TMDb."));
         return;
     }
     m_tmdb.lookup(filePath);
@@ -157,30 +158,30 @@ void TmdbDialog::showMetadata(const MediaMetadata &m)
     QStringList parts;
     if (!m.genres.isEmpty())
         parts << m.genres.mid(0, 4).join(" · ");
-    parts << (m.mediaType == "tv" ? "📺 Serija" : "🎬 Film");
+    parts << (m.mediaType == "tv" ? tx("📺 Serija") : tx("🎬 Film"));
     m_genres->setText(parts.join("   "));
 
     if (m.rating > 0) {
         const int full = int(m.rating / 2);
         const bool half = m.rating / 2 - full >= 0.5;
         const QString stars = QString("★").repeated(full) + (half ? "½" : "") + QString("☆").repeated(5 - full - half);
-        m_rating->setText(QString("%1  %2 / 10   (%3 glasova)").arg(stars).arg(m.rating, 0, 'f', 1).arg(QLocale().toString(m.voteCount)));
+        m_rating->setText(tx("%1  %2 / 10   (%3 glasova)").arg(stars).arg(m.rating, 0, 'f', 1).arg(QLocale().toString(m.voteCount)));
     }
     QString runtime;
     if (m.runtime > 0)
         runtime = m.runtime >= 60 ? QString("⏱ %1h %2min").arg(m.runtime / 60).arg(m.runtime % 60) : QString("⏱ %1 min").arg(m.runtime);
     if (m.season && m.episode) {
-        QString ep = QString("Sezona %1, Epizoda %2").arg(m.season).arg(m.episode);
+        QString ep = tx("Sezona %1, Epizoda %2").arg(m.season).arg(m.episode);
         if (!m.episodeTitle.isEmpty())
             ep += " — " + m.episodeTitle;
         runtime = runtime.isEmpty() ? ep : runtime + "   |   " + ep;
     }
     m_runtime->setText(runtime);
-    m_overview->setText(m.overview.isEmpty() ? "Opis nije dostupan." : m.overview);
+    m_overview->setText(m.overview.isEmpty() ? tx("Opis nije dostupan.") : m.overview);
     if (!m.director.isEmpty())
-        m_director->setText("🎬  Režija: " + m.director);
+        m_director->setText(tx("🎬  Režija: ") + m.director);
     if (!m.cast.isEmpty())
-        m_cast->setText("👥  Glumci: " + m.cast.join(", "));
+        m_cast->setText(tx("👥  Glumci: ") + m.cast.join(", "));
     m_imdbBtn->setVisible(!m.imdbId.isEmpty());
     m_tmdbBtn->setVisible(true);
 

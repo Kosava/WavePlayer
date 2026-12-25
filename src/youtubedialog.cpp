@@ -1,4 +1,5 @@
 #include "youtubedialog.h"
+#include "i18n.h"
 #include "config.h"
 #include "youtube.h"
 
@@ -53,9 +54,9 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     auto *sr = new QHBoxLayout;
     m_searchEdit = new QLineEdit;
     m_searchEdit->setObjectName("searchEdit");
-    m_searchEdit->setPlaceholderText("Pretraži YouTube...");
+    m_searchEdit->setPlaceholderText(tx("Pretraži YouTube..."));
     sr->addWidget(m_searchEdit, 1);
-    m_searchBtn = button("🔍  Traži", "settingsPrimaryBtn");
+    m_searchBtn = button(tx("🔍  Traži"), "settingsPrimaryBtn");
     sr->addWidget(m_searchBtn);
     sl->addLayout(sr);
     sl->addWidget(m_searchProgress = busyBar());
@@ -64,7 +65,7 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     m_searchList->setAlternatingRowColors(true);
     m_searchList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     sl->addWidget(m_searchList, 1);
-    m_searchInfo = new QLabel(YouTube::available() ? "Unesite pojam za pretragu" : "⚠ yt-dlp nije instaliran (sudo pacman -S yt-dlp)");
+    m_searchInfo = new QLabel(YouTube::available() ? tx("Unesite pojam za pretragu") : tx("⚠ yt-dlp nije instaliran (sudo pacman -S yt-dlp)"));
     m_searchInfo->setObjectName("infoLabel");
     m_searchInfo->setAlignment(Qt::AlignCenter);
     m_searchInfo->setWordWrap(true);
@@ -74,14 +75,14 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     auto *urlTab = new QWidget;
     auto *ul = new QVBoxLayout(urlTab);
     ul->setContentsMargins(0, 8, 0, 0);
-    ul->addWidget(new QLabel("<b>YouTube URL ili Playlist URL:</b>"));
+    ul->addWidget(new QLabel(tx("<b>YouTube URL ili Playlist URL:</b>")));
     auto *ur = new QHBoxLayout;
     m_urlEdit = new QLineEdit;
     m_urlEdit->setObjectName("searchEdit");
-    m_urlEdit->setPlaceholderText("https://www.youtube.com/watch?v=... ili playlist?list=...");
+    m_urlEdit->setPlaceholderText("https://www.youtube.com/watch?v=...  /  playlist?list=...");
     ur->addWidget(m_urlEdit, 1);
-    auto *urlPlay = button("▶  Pusti", "settingsPrimaryBtn");
-    auto *urlAdd = button("➕  Dodaj", "settingsSecondaryBtn");
+    auto *urlPlay = button(tx("▶  Pusti"), "settingsPrimaryBtn");
+    auto *urlAdd = button(tx("➕  Dodaj"), "settingsSecondaryBtn");
     ur->addWidget(urlPlay);
     ur->addWidget(urlAdd);
     ul->addLayout(ur);
@@ -89,7 +90,7 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     sep->setFrameShape(QFrame::HLine);
     sep->setObjectName("settingsSeparator");
     ul->addWidget(sep);
-    ul->addWidget(new QLabel("<b>Playlist sadržaj:</b>"));
+    ul->addWidget(new QLabel(tx("<b>Playlist sadržaj:</b>")));
     ul->addWidget(m_urlProgress = busyBar());
     m_playlistList = new QListWidget;
     m_playlistList->setObjectName("playlistWidget");
@@ -97,29 +98,29 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     m_playlistList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     ul->addWidget(m_playlistList, 1);
     auto *pr = new QHBoxLayout;
-    m_urlInfo = new QLabel("Nalepite YouTube playlist URL iznad");
+    m_urlInfo = new QLabel(tx("Nalepite YouTube playlist URL iznad"));
     m_urlInfo->setObjectName("infoLabel");
     m_urlInfo->setWordWrap(true);
     pr->addWidget(m_urlInfo, 1);
-    m_loadBtn = button("📋  Učitaj playlistu", "settingsSecondaryBtn");
-    m_addAllBtn = button("➕  Dodaj sve u playlist", "settingsPrimaryBtn");
+    m_loadBtn = button(tx("📋  Učitaj playlistu"), "settingsSecondaryBtn");
+    m_addAllBtn = button(tx("➕  Dodaj sve u playlist"), "settingsPrimaryBtn");
     m_addAllBtn->setEnabled(false);
     pr->addWidget(m_loadBtn);
     pr->addWidget(m_addAllBtn);
     ul->addLayout(pr);
 
     m_tabs = new QTabWidget;
-    m_tabs->addTab(searchTab, "🔍  Pretraga");
-    m_tabs->addTab(urlTab, "🔗  URL / Playlista");
+    m_tabs->addTab(searchTab, tx("🔍  Pretraga"));
+    m_tabs->addTab(urlTab, tx("🔗  URL / Playlista"));
     layout->addWidget(m_tabs, 1);
 
     // ── Dno ──
     auto *bottom = new QHBoxLayout;
-    bottom->addWidget(new QLabel("Kvalitet:"));
+    bottom->addWidget(new QLabel(tx("Kvalitet:")));
     m_quality = new QComboBox;
     m_quality->setObjectName("settingsCombo");
     m_quality->setMinimumWidth(140);
-    m_quality->setToolTip("Kvalitet videa/audio — Audio Only je idealan za muziku");
+    m_quality->setToolTip(tx("Kvalitet videa/audio — „Samo zvuk” je idealan za muziku"));
     const auto qualities = youtubeQualities();
     for (const auto &q : qualities)
         m_quality->addItem(q.first, q.second);
@@ -127,9 +128,9 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     m_quality->setCurrentIndex(qBound(0, m_config.get("plugins.youtube.default_quality", 0).toInt(), int(qualities.size()) - 1));
     bottom->addWidget(m_quality);
     bottom->addStretch();
-    m_playBtn = button("▶  Pusti", "settingsPrimaryBtn");
-    m_addBtn = button("➕  Dodaj u playlist", "settingsSecondaryBtn");
-    auto *close = button("Zatvori", "settingsSecondaryBtn");
+    m_playBtn = button(tx("▶  Pusti"), "settingsPrimaryBtn");
+    m_addBtn = button(tx("➕  Dodaj u playlist"), "settingsSecondaryBtn");
+    auto *close = button(tx("Zatvori"), "settingsSecondaryBtn");
     m_playBtn->setEnabled(false);
     m_addBtn->setEnabled(false);
     bottom->addWidget(m_playBtn);
@@ -168,7 +169,7 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     connect(m_search, &YouTube::results, this, [this](const QList<YtResult> &items) {
         m_searchProgress->setVisible(false);
         m_searchBtn->setEnabled(true);
-        m_searchInfo->setText(items.isEmpty() ? "Nema rezultata" : QString("%1 rezultata").arg(items.size()));
+        m_searchInfo->setText(items.isEmpty() ? tx("Nema rezultata") : tx("%1 rezultata").arg(items.size()));
         for (const YtResult &r : items) {
             QStringList meta{"⏱ " + (r.isLive ? QString("LIVE") : r.durationSeconds ? formatYtDuration(r.durationSeconds) : "?")};
             if (r.views > 0)
@@ -185,13 +186,13 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     connect(m_search, &YouTube::failed, this, [this](const QString &e) {
         m_searchProgress->setVisible(false);
         m_searchBtn->setEnabled(true);
-        m_searchInfo->setText("Greška: " + e);
+        m_searchInfo->setText(tx("Greška: ") + e);
     });
     connect(m_playlist, &YouTube::results, this, [this](const QList<YtResult> &items) {
         m_urlProgress->setVisible(false);
         m_loadBtn->setEnabled(true);
         m_addAllBtn->setEnabled(!items.isEmpty());
-        m_urlInfo->setText(items.isEmpty() ? "Playlista je prazna ili nije pronađena" : QString("📋  %1 stavki u playlisti").arg(items.size()));
+        m_urlInfo->setText(items.isEmpty() ? tx("Playlista je prazna ili nije pronađena") : tx("📋  %1 stavki u playlisti").arg(items.size()));
         int n = 0;
         for (const YtResult &r : items) {
             auto *item = new QListWidgetItem(QString("%1. %2%3  ⏱ %4").arg(++n).arg(elide(r.title, 60),
@@ -204,7 +205,7 @@ YouTubeDialog::YouTubeDialog(Config &config, QWidget *parent)
     connect(m_playlist, &YouTube::failed, this, [this](const QString &e) {
         m_urlProgress->setVisible(false);
         m_loadBtn->setEnabled(true);
-        m_urlInfo->setText("Greška: " + e);
+        m_urlInfo->setText(tx("Greška: ") + e);
     });
 }
 
@@ -225,7 +226,7 @@ void YouTubeDialog::startSearch()
     m_searchList->clear();
     m_searchProgress->setVisible(true);
     m_searchBtn->setEnabled(false);
-    m_searchInfo->setText("Pretražujem...");
+    m_searchInfo->setText(tx("Pretražujem..."));
     m_search->search(q);
 }
 
@@ -238,7 +239,7 @@ void YouTubeDialog::loadPlaylist()
     m_urlProgress->setVisible(true);
     m_loadBtn->setEnabled(false);
     m_addAllBtn->setEnabled(false);
-    m_urlInfo->setText("Učitavam playlistu...");
+    m_urlInfo->setText(tx("Učitavam playlistu..."));
     m_playlist->playlist(url, m_config.get("plugins.youtube.max_playlist_items", 100).toInt());
 }
 
@@ -268,7 +269,7 @@ void YouTubeDialog::add(const QStringList &urls, QLabel *info)
         return;
     m_config.set("plugins.youtube.default_quality", m_quality->currentIndex());
     emit addRequested(clean);
-    info->setText(QString("➕  Dodato %1 u playlist").arg(clean.size()));
+    info->setText(tx("➕  Dodato %1 u playlist").arg(clean.size()));
 }
 
 QStringList YouTubeDialog::selectedUrls(QListWidget *list)

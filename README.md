@@ -86,6 +86,12 @@ ctest --test-dir build --output-on-failure
 ./build/waveplayer
 ```
 
+## Interface language
+
+The interface is available in Serbian, English, German, Russian, Italian and Spanish. It follows the system language by default; choose another one under **Settings → Interface → Language** and restart the player. System languages without a translation use English, while Croatian and Bosnian use Serbian. The Jezičar plugin has a Serbian interface.
+
+Translations are in [`resources/i18n.json`](resources/i18n.json), keyed by the Serbian source text. `test_i18n` checks that every interface text has a complete translation.
+
 ## Settings and privacy
 
 WavePlayer stores settings, playback progress and the media library under `$XDG_CONFIG_HOME/WavePlayer` (normally `~/.config/WavePlayer`). The profile directory uses mode 0700 and private JSON files use 0600. Network addresses are excluded from recent files. Stream progress uses a hash of the URL, and MPRIS identifies remote media as “Stream”.

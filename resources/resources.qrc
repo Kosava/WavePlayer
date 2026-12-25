@@ -4,5 +4,6 @@
         <file alias="waveplayer.svg">../packaging/waveplayer.svg</file>
         <file>themes.json</file>
         <file>style.qss</file>
+        <file>i18n.json</file>
     </qresource>
 </RCC>

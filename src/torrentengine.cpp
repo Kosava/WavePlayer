@@ -1,4 +1,5 @@
 #include "torrentengine.h"
+#include "i18n.h"
 #include "config.h"
 
 #include <QDateTime>
@@ -229,7 +230,7 @@ void TorrentEngine::tick()
     double progress = std::min(1.0, double(buffered) / std::max<qint64>(1, needed));
     if (!tailOk) {
         progress = std::min(progress, 0.99);
-        st.detail = "čekam kraj fajla";
+        st.detail = tx("čekam kraj fajla");
     } else {
         st.detail = buffered < needed ? QString("%1/%2 MB").arg(buffered / MB).arg(needed / MB) : QString();
     }
@@ -302,7 +303,7 @@ void TorrentEngine::onMetadataReady()
             break;
     }
     if (best < 0) {
-        m_status.errorMessage = "Torrent ne sadrži fajlove";
+        m_status.errorMessage = tx("Torrent ne sadrži fajlove");
         setState(TorrentState::Error);
         return;
     }

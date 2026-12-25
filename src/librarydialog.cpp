@@ -1,6 +1,7 @@
 #include <QtConcurrentRun>
 #include <QFutureWatcher>
 #include "librarydialog.h"
+#include "i18n.h"
 #include "medialibrary.h"
 #include "resumestore.h"
 
@@ -16,7 +17,7 @@
 
 LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(parent), m_lib(library)
 {
-    setWindowTitle("📚 Medijska biblioteka");
+    setWindowTitle(tx("📚 Medijska biblioteka"));
     setObjectName("settingsDialog");   // tamna pozadina teme
     setMinimumSize(820, 520);
     auto *layout = new QVBoxLayout(this);
@@ -24,7 +25,7 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
 
     m_search = new QLineEdit;
     m_search->setObjectName("searchEdit");
-    m_search->setPlaceholderText("Pretraži biblioteku...");
+    m_search->setPlaceholderText(tx("Pretraži biblioteku..."));
     m_search->setClearButtonEnabled(true);
     layout->addWidget(m_search);
 
@@ -33,7 +34,7 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
     m_categories->setObjectName("playlistWidget");
     m_categories->setFixedWidth(170);
     // Redosled = MediaLibrary::Category
-    m_categories->addItems({"🕘  Nedavno", "🎬  Filmovi", "📺  Serije", "🎵  Muzika", "⭐  Omiljeno", "📁  Sve"});
+    m_categories->addItems({tx("🕘  Nedavno"), tx("🎬  Filmovi"), tx("📺  Serije"), tx("🎵  Muzika"), tx("⭐  Omiljeno"), tx("📁  Sve")});
     m_categories->setCurrentRow(m_lib.items(MediaLibrary::Recent).isEmpty() ? MediaLibrary::All : MediaLibrary::Recent);
     body->addWidget(m_categories);
     m_items = new QListWidget;
@@ -46,11 +47,11 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
     m_info = new QLabel;
     m_info->setObjectName("infoLabel");
     bottom->addWidget(m_info, 1);
-    auto *addDir = new QPushButton("📂  Dodaj folder...");
-    auto *rescan = new QPushButton("🔄  Skeniraj ponovo");
-    auto *fav = new QPushButton("⭐  Omiljeno");
-    auto *play = new QPushButton("▶  Pusti");
-    auto *close = new QPushButton("Zatvori");
+    auto *addDir = new QPushButton(tx("📂  Dodaj folder..."));
+    auto *rescan = new QPushButton(tx("🔄  Skeniraj ponovo"));
+    auto *fav = new QPushButton(tx("⭐  Omiljeno"));
+    auto *play = new QPushButton(tx("▶  Pusti"));
+    auto *close = new QPushButton(tx("Zatvori"));
     for (QPushButton *b : {addDir, rescan, fav, close})
         b->setObjectName("settingsSecondaryBtn");
     play->setObjectName("settingsPrimaryBtn");
@@ -85,13 +86,13 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
     connect(watch,&QFutureWatcher<QJsonObject>::finished,this,[=,this] {
         if (!watch->isCanceled()) m_lib.finishScan(watch->property("dirs").toStringList());
         addDir->setEnabled(true);
-        rescan->setText("🔄  Skeniraj ponovo");
+        rescan->setText(tx("🔄  Skeniraj ponovo"));
         refresh();
     });
     auto scan = [=,this](const QStringList &dirs) {
         addDir->setEnabled(false);
-        rescan->setText("Otkaži skeniranje");
-        m_info->setText("Skeniranje…");
+        rescan->setText(tx("Otkaži skeniranje"));
+        m_info->setText(tx("Skeniranje…"));
         watch->setProperty("dirs",dirs);
         watch->setFuture(QtConcurrent::run([snapshot=m_lib,dirs](QPromise<QJsonObject> &out) {
             snapshot.discover(dirs,[&]{return out.isCanceled();},
@@ -99,7 +100,7 @@ LibraryDialog::LibraryDialog(MediaLibrary &library, QWidget *parent) : QDialog(p
         }));
     };
     connect(addDir,&QPushButton::clicked,this,[this,scan] {
-        const auto dir = QFileDialog::getExistingDirectory(this,"Dodaj folder u biblioteku",QDir::homePath());
+        const auto dir = QFileDialog::getExistingDirectory(this,tx("Dodaj folder u biblioteku"),QDir::homePath());
         if (!dir.isEmpty()) scan({dir});
     });
     connect(rescan,&QPushButton::clicked,this,[watch,scan] {
@@ -137,9 +138,9 @@ void LibraryDialog::refresh()
             m_items->setCurrentItem(item);
     }
     if (m_lib.count() == 0)
-        m_info->setText("Biblioteka je prazna — dodaj folder sa filmovima ili muzikom");
+        m_info->setText(tx("Biblioteka je prazna — dodaj folder sa filmovima ili muzikom"));
     else
-        m_info->setText(QString("%1 od %2 stavki").arg(list.size()).arg(m_lib.count()));
+        m_info->setText(tx("%1 od %2 stavki").arg(list.size()).arg(m_lib.count()));
 }
 
 QString LibraryDialog::selectedPath() const

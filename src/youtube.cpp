@@ -1,4 +1,5 @@
 #include "youtube.h"
+#include "i18n.h"
 
 #include <QDebug>
 #include <QJsonDocument>
@@ -11,12 +12,12 @@
 QList<QPair<QString, QString>> youtubeQualities()
 {
     return {
-        {"Audio Only", "bestaudio/best"},
+        {tx("Samo zvuk"), "bestaudio/best"},
         {"360p", "bestvideo[height<=360]+bestaudio/best"},
         {"480p", "bestvideo[height<=480]+bestaudio/best"},
         {"720p", "bestvideo[height<=720]+bestaudio/best"},
         {"1080p", "bestvideo[height<=1080]+bestaudio/best"},
-        {"Best", "bestvideo+bestaudio/best"},
+        {tx("Najbolji"), "bestvideo+bestaudio/best"},
     };
 }
 
@@ -52,7 +53,7 @@ QList<YtResult> parseYtDlpLines(const QByteArray &output)
         if (d.isEmpty())
             continue;
         YtResult r;
-        r.title = d["title"].toString("Unknown");
+        r.title = d["title"].toString(tx("Nepoznato"));
         r.id = d["id"].toString();
         r.url = d["url"].toString(d["webpage_url"].toString());
         if (!r.url.startsWith("http") && !r.id.isEmpty())   // flat-playlist ponekad vrati samo ID
@@ -82,7 +83,7 @@ void YouTube::playlist(const QString &url, int maxItems)
 void YouTube::run(const QStringList &args, int timeoutMs)
 {
     if (!available()) {
-        emit failed("yt-dlp nije instaliran (sudo pacman -S yt-dlp)");
+        emit failed(tx("yt-dlp nije instaliran (sudo pacman -S yt-dlp)"));
         return;
     }
     if (m_proc)
@@ -97,7 +98,7 @@ void YouTube::run(const QStringList &args, int timeoutMs)
         m_proc = nullptr;
         const QList<YtResult> items = parseYtDlpLines(proc->readAllStandardOutput());
         if (status != QProcess::NormalExit && items.isEmpty())
-            emit failed("yt-dlp: isteklo vreme");
+            emit failed(tx("yt-dlp: isteklo vreme"));
         else if (code != 0 && items.isEmpty())
             emit failed("yt-dlp: " + QString::fromUtf8(proc->readAllStandardError()).left(200).trimmed());
         else

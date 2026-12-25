@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "i18n.h"
 #include "mediautil.h"
 #include <QMouseEvent>
 #include <QUrl>
@@ -41,9 +42,11 @@
 #include <QVBoxLayout>
 #include <cmath>
 
-static const char *MEDIA_FILTER =
-    "Media Files (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.mp3 *.flac *.ogg *.wav *.m4a);;"
-    "Playlists (*.m3u *.m3u8);;All Files (*)";
+static QString mediaFilter()
+{
+    return tx("Mediji") + " (*.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.mp3 *.flac *.ogg *.wav *.m4a);;"
+           + tx("Plejliste") + " (*.m3u *.m3u8);;" + tx("Svi fajlovi") + " (*)";
+}
 
 // Most između plugina i glavnog prozora (WavePlayerHost)
 class PluginHost : public WavePlayerHost {
@@ -81,6 +84,7 @@ private:
 
 MainWindow::MainWindow() : m_resume(Config::configDir() + "/resume.json")
 {
+    setUiLanguage(m_config.get("ui.language", "auto").toString());   // pre prvog teksta
     setWindowFlags(Qt::FramelessWindowHint | Qt::Window);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setMinimumSize(800, 500);
@@ -258,29 +262,29 @@ void MainWindow::registerActions()
 {
     // Lambde se izvršavaju tek pri pozivu
     m_actions = {
-        {"play_pause", "Play / Pauza", [this] { playPauseWithOsd(); }},
-        {"stop", "Stop", [this] { stop(); }},
-        {"next", "Sledeća stavka", [this] { next(); }},
-        {"prev", "Prethodna stavka", [this] { prev(); }},
-        {"seek_forward", "Napred (korak)", [this] { seekRelative(m_config.get("playback.seek_step", 10).toDouble()); }},
-        {"seek_backward", "Nazad (korak)", [this] { seekRelative(-m_config.get("playback.seek_step", 10).toDouble()); }},
-        {"seek_forward_big", "Napred +60s", [this] { seekRelative(60); }},
-        {"seek_backward_big", "Nazad -60s", [this] { seekRelative(-60); }},
-        {"volume_up", "Pojačaj", [this] { stepVolume(+1); }},
-        {"volume_down", "Utišaj", [this] { stepVolume(-1); }},
-        {"mute", "Mute", [this] { toggleMute(); }},
-        {"fullscreen", "Fullscreen", [this] { toggleFullscreen(); }},
-        {"escape", "Izađi iz fullscreen-a", [this] { if (m_fullscreen) toggleFullscreen(); }},
-        {"toggle_playlist", "Prikaži/sakrij playlist", [this] { togglePlaylist(); }},
-        {"osd_info", "OSD info", [this] { showOsdInfo(); }},
-        {"subtitle_cycle", "Sledeći titl", [this] { cycleTrack("sub"); }},
-        {"audio_cycle", "Sledeći audio track", [this] { cycleTrack("audio"); }},
-        {"speed_up", "Brzina +", [this] { stepSpeed(+1); }},
-        {"speed_down", "Brzina -", [this] { stepSpeed(-1); }},
-        {"speed_reset", "Brzina 1.0x", [this] { setSpeedOsd(1.0); }},
-        {"subtitle_search", "Pretraga titlova", [this] { openSubtitleSearch(); }},
-        {"open_file", "Otvori fajl", [this] { openFileDialog(); }},
-        {"restart", "Od početka", [this] { restartFromBeginning(); }},
+        {"play_pause", tx("Play / Pauza"), [this] { playPauseWithOsd(); }},
+        {"stop", tx("Stop"), [this] { stop(); }},
+        {"next", tx("Sledeća stavka"), [this] { next(); }},
+        {"prev", tx("Prethodna stavka"), [this] { prev(); }},
+        {"seek_forward", tx("Napred (korak)"), [this] { seekRelative(m_config.get("playback.seek_step", 10).toDouble()); }},
+        {"seek_backward", tx("Nazad (korak)"), [this] { seekRelative(-m_config.get("playback.seek_step", 10).toDouble()); }},
+        {"seek_forward_big", tx("Napred +60s"), [this] { seekRelative(60); }},
+        {"seek_backward_big", tx("Nazad -60s"), [this] { seekRelative(-60); }},
+        {"volume_up", tx("Pojačaj"), [this] { stepVolume(+1); }},
+        {"volume_down", tx("Utišaj"), [this] { stepVolume(-1); }},
+        {"mute", tx("Mute"), [this] { toggleMute(); }},
+        {"fullscreen", tx("Fullscreen"), [this] { toggleFullscreen(); }},
+        {"escape", tx("Izađi iz fullscreen-a"), [this] { if (m_fullscreen) toggleFullscreen(); }},
+        {"toggle_playlist", tx("Prikaži/sakrij playlist"), [this] { togglePlaylist(); }},
+        {"osd_info", tx("OSD info"), [this] { showOsdInfo(); }},
+        {"subtitle_cycle", tx("Sledeći titl"), [this] { cycleTrack("sub"); }},
+        {"audio_cycle", tx("Sledeći audio track"), [this] { cycleTrack("audio"); }},
+        {"speed_up", tx("Brzina +"), [this] { stepSpeed(+1); }},
+        {"speed_down", tx("Brzina -"), [this] { stepSpeed(-1); }},
+        {"speed_reset", tx("Brzina 1.0x"), [this] { setSpeedOsd(1.0); }},
+        {"subtitle_search", tx("Pretraga titlova"), [this] { openSubtitleSearch(); }},
+        {"open_file", tx("Otvori fajl"), [this] { openFileDialog(); }},
+        {"restart", tx("Od početka"), [this] { restartFromBeginning(); }},
     };
 }
 
@@ -386,7 +390,7 @@ void MainWindow::openMedia(const QString &path, int index, bool fromTorrent)
         const QStringList entries = PlaylistPanel::parseM3u(path);
         if (entries.isEmpty()) {
             qWarning() << "M3U playlist je prazan:" << path;
-            showProblem("Plejlista je prazna ili nije čitljiva:\n" + path);
+            showProblem(tx("Plejlista je prazna ili nije čitljiva:\n") + path);
             return;
         }
         onFilesAdded(entries);
@@ -543,7 +547,7 @@ void MainWindow::onSubtitleDropped(const QString &path)
     }
     if (m_engine->restoreSubtitle({{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}})) {
         m_resume.setSubtitle(m_currentFile, {{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}});
-        m_overlay->showTitle("Titl: " + QFileInfo(path).fileName());
+        m_overlay->showTitle(tx("Titl: ") + QFileInfo(path).fileName());
         processSubtitle();
         if (m_barVisible) {
             m_previousSubPos.clear();
@@ -551,12 +555,12 @@ void MainWindow::onSubtitleDropped(const QString &path)
             revealCinema(true);
         }
     } else
-        m_overlay->showTitle("❌ Titl nije učitan: " + QFileInfo(path).fileName(), 4000);
+        m_overlay->showTitle(tx("❌ Titl nije učitan: ") + QFileInfo(path).fileName(), 4000);
 }
 
 void MainWindow::openFileDialog()
 {
-    const QString path = QFileDialog::getOpenFileName(this, "Open Media File", QString(), MEDIA_FILTER);
+    const QString path = QFileDialog::getOpenFileName(this, tx("Otvori fajl"), QString(), mediaFilter());
     if (!path.isEmpty())
         loadFile(path);
 }
@@ -564,7 +568,7 @@ void MainWindow::openFileDialog()
 void MainWindow::openUrlDialog()
 {
     bool ok = false;
-    const QString text = QInputDialog::getText(this, "Mrežni stream", "Unesi URL (http, https, rtsp):",
+    const QString text = QInputDialog::getText(this, tx("Mrežni stream"), tx("Unesi URL (http, https, rtsp):"),
                                                QLineEdit::Normal, QString(), &ok).trimmed();
     if (ok && !text.isEmpty())
         loadFile(text);
@@ -573,7 +577,7 @@ void MainWindow::openUrlDialog()
 void MainWindow::openTorrentDialog()
 {
     bool ok = false;
-    const QString text = QInputDialog::getText(this, "Torrent", "Unesi magnet link ili ostavi prazno za .torrent fajl:",
+    const QString text = QInputDialog::getText(this, tx("Torrent"), tx("Unesi magnet link ili ostavi prazno za .torrent fajl:"),
                                                QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok)
         return;
@@ -581,8 +585,8 @@ void MainWindow::openTorrentDialog()
         startTorrent(text);
         return;
     }
-    const QString path = QFileDialog::getOpenFileName(this, "Otvori .torrent", QString(),
-                                                      "Torrent Files (*.torrent);;All Files (*)");
+    const QString path = QFileDialog::getOpenFileName(this, tx("Otvori .torrent"), QString(),
+                                                      tx("Torrent fajlovi") + " (*.torrent);;" + tx("Svi fajlovi") + " (*)");
     if (!path.isEmpty())
         startTorrent(path);
 }
@@ -604,18 +608,18 @@ bool MainWindow::confirmTorrentNotice()
 void MainWindow::startTorrent(const QString &source)
 {
     if (!confirmTorrentNotice()) {
-        m_overlay->showTitle("Torrent otkazan");
+        m_overlay->showTitle(tx("Torrent otkazan"));
         return;
     }
     m_torrent->applyConfig(m_config);
     m_torrentPending = false;
     if (!m_torrent->addTorrent(source)) {
         // OSD se ne vidi dok mpv nema video — zato dijalog
-        QMessageBox::warning(this, "Torrent", "Torrent nije učitan: " + m_torrent->status().errorMessage);
+        QMessageBox::warning(this, tx("Torrent"), tx("Torrent nije učitan: ") + m_torrent->status().errorMessage);
         return;
     }
     m_torrentPending = true;
-    m_overlay->showTitle("🧲 Torrent učitan — buffering...");
+    m_overlay->showTitle(tx("🧲 Torrent učitan — buffering..."));
     m_torrentOverlay->updateStatus(m_torrent->status());
 }
 
@@ -628,7 +632,7 @@ void MainWindow::playTorrentFile(const QString &videoPath)
         qWarning() << "Torrent video fajl nedostupan:" << videoPath;
         return;
     }
-    m_overlay->showTitle("▶ Torrent stream spreman!");
+    m_overlay->showTitle(tx("▶ Torrent stream spreman!"));
     openMedia(videoPath,-1,true);
     if (m_currentFile == videoPath) m_torrent->setStreaming();
 }
@@ -650,8 +654,8 @@ void MainWindow::updateTorrentStatus()
 void MainWindow::loadSubtitleDialog()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, "Učitaj titlove", QFileInfo(m_currentFile).isFile() ? QFileInfo(m_currentFile).absolutePath() : QString(),
-        "Subtitles (*.srt *.ass *.ssa *.sub *.vtt *.idx *.sup *.smi);;All Files (*)");
+        this, tx("Učitaj titlove"), QFileInfo(m_currentFile).isFile() ? QFileInfo(m_currentFile).absolutePath() : QString(),
+        tx("Titlovi") + " (*.srt *.ass *.ssa *.sub *.vtt *.idx *.sup *.smi);;" + tx("Svi fajlovi") + " (*)");
     if (!path.isEmpty())
         onSubtitleDropped(path);
 }
@@ -818,14 +822,14 @@ void MainWindow::refreshOsdInfo()
     if (!lang.isEmpty()) audio << lang;
     const auto sound = m_engine->getProp("current-tracks/audio/codec").toUpper();
     if (!sound.isEmpty()) audio << sound;
-    audio << (m_engine->muted() ? "Utišano" : QString::number(m_engine->volume())+"%");
+    audio << (m_engine->muted() ? tx("Utišano") : QString::number(m_engine->volume())+"%");
     card.audio = audio.join("  ·  ");
     if (m_engine->getProp("sid").toInt() <= 0 || m_engine->getProp("sub-visibility") == "no")
-        card.subtitles = "Isključeni";
+        card.subtitles = tx("Isključeni");
     else {
         card.subtitles = m_engine->getProp("current-tracks/sub/title");
         if (card.subtitles.isEmpty()) card.subtitles = m_engine->getProp("current-tracks/sub/lang").toUpper();
-        if (card.subtitles.isEmpty()) card.subtitles = "Uključeni";
+        if (card.subtitles.isEmpty()) card.subtitles = tx("Uključeni");
     }
     m_engine->cinemaOverlay(card.draw(m_bar.theme,screen,opacity),0,InfoLayer);
 }
@@ -837,14 +841,14 @@ void MainWindow::setTrack(const QString &type, int id)
     if (sub && id != 0) rememberSubtitle();
     if (sub && id == 0) {
         m_resume.setSubtitle(m_currentFile, {{"kind","off"}});
-        m_overlay->showTitle("Titlovi isključeni");
+        m_overlay->showTitle(tx("Titlovi isključeni"));
         return;
     }
-    QString name = QString("Track %1").arg(id);
+    QString name = tx("Track %1").arg(id);
     for (const Track &t : m_engine->tracks(type))
         if (t.id == id)
             name = t.name;
-    m_overlay->showTitle((sub ? "Titl: " : "Audio: ") + name);
+    m_overlay->showTitle((sub ? tx("Titl: ") : tx("Audio: ")) + name);
 }
 
 void MainWindow::cycleTrack(const QString &type)
@@ -856,11 +860,11 @@ void MainWindow::cycleTrack(const QString &type)
     for (const Track &t : m_engine->tracks(type))
         order << t.id;
     if (type == "sub" && order.size() == 1) {
-        m_overlay->showTitle("Nema titlova");
+        m_overlay->showTitle(tx("Nema titlova"));
         return;
     }
     if (type == "audio" && order.size() < 2) {
-        m_overlay->showTitle(order.isEmpty() ? "Nema audio track-ova" : "Samo jedan audio track");
+        m_overlay->showTitle(order.isEmpty() ? tx("Nema audio track-ova") : tx("Samo jedan audio track"));
         return;
     }
     const int idx = order.indexOf(m_engine->currentTrack(type));
@@ -877,7 +881,7 @@ void MainWindow::restartFromBeginning()
     m_engine->seek(0.0);
     if (!m_currentFile.isEmpty())
         m_resume.remove(m_currentFile);
-    m_overlay->showTitle("⏮ Od početka", 2000);
+    m_overlay->showTitle(tx("⏮ Od početka"), 2000);
 }
 
 void MainWindow::resetVideoSettings()
@@ -888,7 +892,7 @@ void MainWindow::resetVideoSettings()
     m_engine->setRotation(0);
     for (const char *prop : {"brightness", "contrast", "saturation", "gamma", "hue"})
         m_engine->setVideoEq(prop, 0);
-    m_overlay->showTitle("Video reset");
+    m_overlay->showTitle(tx("Video reset"));
 }
 
 // ═══════════════════════════════════════════
@@ -1199,7 +1203,7 @@ void MainWindow::applyUiConfig()
 void MainWindow::openSubtitleSearch()
 {
     if (m_currentFile.isEmpty()) {
-        m_overlay->showTitle("Prvo učitaj video fajl");
+        m_overlay->showTitle(tx("Prvo učitaj video fajl"));
         return;
     }
     SubtitleSearchDialog dialog(m_config, m_currentFile, this);
@@ -1211,7 +1215,7 @@ void MainWindow::openSubtitleSearch()
 void MainWindow::showMovieMetadata()
 {
     if (m_currentFile.isEmpty()) {
-        m_overlay->showTitle("Prvo učitaj video fajl");
+        m_overlay->showTitle(tx("Prvo učitaj video fajl"));
         return;
     }
     TmdbDialog dialog(m_config, m_currentFile, this);
@@ -1230,29 +1234,29 @@ void MainWindow::showContextMenu(const QPoint &pos)
                                "QMenu::item:disabled { color: %5; }")
                            .arg(c["bg_secondary"], c["text_primary"], c["border"], c["accent"], c["text_muted"]));
 
-    QMenu *addons = menu.addMenu("🧩  Dodaci");
-    addons->addAction("🔍  Pretraga titlova", this, &MainWindow::openSubtitleSearch);
-    addons->addAction("🎬  Metapodaci filma", this, &MainWindow::showMovieMetadata);
-    addons->addAction(m_gamepad->deviceName().isEmpty() ? "🎮  Gamepad..." : "🎮  Gamepad  (" + m_gamepad->deviceName() + ")...",
+    QMenu *addons = menu.addMenu(tx("🧩  Dodaci"));
+    addons->addAction(tx("🔍  Pretraga titlova"), this, &MainWindow::openSubtitleSearch);
+    addons->addAction(tx("🎬  Metapodaci filma"), this, &MainWindow::showMovieMetadata);
+    addons->addAction(m_gamepad->deviceName().isEmpty() ? tx("🎮  Gamepad...") : tx("🎮  Gamepad") + "  (" + m_gamepad->deviceName() + ")...",
                       this, [this] { m_gamepad->configure(actions(), this); });
     addons->addAction("▶  YouTube...", this, &MainWindow::openYouTube);
-    addons->addAction("📚  Medijska biblioteka...", this, &MainWindow::openLibrary);
+    addons->addAction(tx("📚  Medijska biblioteka..."), this, &MainWindow::openLibrary);
     for (WavePlugin *p : m_plugins->active())
         if (!p->menuLabel().isEmpty())
             addons->addAction(p->menuLabel(), this, [this, p] { p->trigger(this); });
     addons->addSeparator();
-    addons->addAction("🧩  Plugini...", this, [this] { m_plugins->showDialog(this); });
-    addons->addAction("⚙  Podešavanja dodataka...", this, [this] { openSettings(SettingsDialog::Addons); });
+    addons->addAction(tx("🧩  Plugini..."), this, [this] { m_plugins->showDialog(this); });
+    addons->addAction(tx("⚙  Podešavanja dodataka..."), this, [this] { openSettings(SettingsDialog::Addons); });
     menu.addSeparator();
 
-    menu.addAction("📂  Otvori fajl...", this, &MainWindow::openFileDialog);
-    menu.addAction("💬  Učitaj titlove...", this, &MainWindow::loadSubtitleDialog);
-    menu.addAction("🧲  Otvori magnet / torrent...", this, &MainWindow::openTorrentDialog);
-    menu.addAction("🌐  Otvori URL stream...", this, &MainWindow::openUrlDialog);
+    menu.addAction(tx("📂  Otvori fajl..."), this, &MainWindow::openFileDialog);
+    menu.addAction(tx("💬  Učitaj titlove..."), this, &MainWindow::loadSubtitleDialog);
+    menu.addAction(tx("🧲  Otvori magnet / torrent..."), this, &MainWindow::openTorrentDialog);
+    menu.addAction(tx("🌐  Otvori URL stream..."), this, &MainWindow::openUrlDialog);
     menu.addSeparator();
-    menu.addAction(m_engine->state() == PlaybackState::Playing ? "⏸  Pauza" : "▶  Play", this,
+    menu.addAction(m_engine->state() == PlaybackState::Playing ? tx("⏸  Pauza") : tx("▶  Pusti"), this,
                    [this] { m_engine->togglePause(); });
-    menu.addAction("⏹  Stop", this, &MainWindow::stop);
+    menu.addAction(tx("⏹  Stop"), this, &MainWindow::stop);
     menu.addSeparator();
 
     // Titlovi / audio
@@ -1265,7 +1269,7 @@ void MainWindow::showContextMenu(const QPoint &pos)
         }
         const int current = m_engine->currentTrack(type);
         if (type == "sub") {
-            QAction *off = sub->addAction("Isključi", this, [this] { setTrack("sub", 0); });
+            QAction *off = sub->addAction(tx("Isključi"), this, [this] { setTrack("sub", 0); });
             off->setCheckable(true);
             off->setChecked(current == 0);
             sub->addSeparator();
@@ -1276,66 +1280,66 @@ void MainWindow::showContextMenu(const QPoint &pos)
             a->setChecked(t.id == current);
         }
     };
-    trackMenu("💬  Titlovi", "sub", "Nema titlova");
-    trackMenu("🔊  Audio", "audio", "Nema track-ova");
+    trackMenu(tx("💬  Titlovi"), "sub", tx("Nema titlova"));
+    trackMenu(tx("🔊  Audio"), "audio", tx("Nema track-ova"));
     menu.addSeparator();
 
-    QMenu *seek = menu.addMenu("⏩  Preskoči");
+    QMenu *seek = menu.addMenu(tx("⏩  Preskoči"));
     for (int s : {-60, -10, 10, 30, 60})
         seek->addAction(QString("%1%2s").arg(s > 0 ? "+" : "").arg(s), this, [this, s] { seekRelative(s); });
 
-    QMenu *speed = menu.addMenu("⚡  Brzina");
+    QMenu *speed = menu.addMenu(tx("⚡  Brzina"));
     for (double s : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0})
         speed->addAction(QString("%1x%2").arg(s).arg(std::abs(s - m_engine->speed()) < 0.01 ? "  ✓" : ""), this,
                          [this, s] { setSpeedOsd(s); });
     menu.addSeparator();
 
     // ── Video ──
-    QMenu *video = menu.addMenu("🖥  Video");
-    QMenu *ar = video->addMenu("Aspect Ratio");
+    QMenu *video = menu.addMenu(tx("🖥  Video"));
+    QMenu *ar = video->addMenu(tx("Aspect Ratio"));
     for (const QString r : {"auto", "16:9", "16:10", "4:3", "2.35:1", "1.85:1", "21:9", "1:1"})
         ar->addAction(r == "auto" ? "Auto" : r, this, [this, r] {
             m_engine->setAspectRatio(r);
-            m_overlay->showTitle("Aspect: " + r);
+            m_overlay->showTitle(tx("Aspect: ") + r);
         });
-    QMenu *zoom = video->addMenu("Zoom");
-    for (const auto &[label, z] : QList<QPair<QString, double>>{{"Normalan", 0.0}, {"+10%", 0.1}, {"+25%", 0.22},
+    QMenu *zoom = video->addMenu(tx("Zoom"));
+    for (const auto &[label, z] : QList<QPair<QString, double>>{{tx("Normalan"), 0.0}, {"+10%", 0.1}, {"+25%", 0.22},
                                                                  {"+50%", 0.41}, {"+100%", 0.7}, {"-10%", -0.1},
                                                                  {"-25%", -0.22}, {"-50%", -0.41}})
         zoom->addAction(label, this, [this, z = z] { m_engine->setZoom(z); });
-    QMenu *rot = video->addMenu("Rotacija");
-    for (const auto &[label, deg] : QList<QPair<QString, int>>{{"0° (normalno)", 0}, {"90° CW", 90}, {"180°", 180}, {"270° CCW", 270}})
+    QMenu *rot = video->addMenu(tx("Rotacija"));
+    for (const auto &[label, deg] : QList<QPair<QString, int>>{{tx("0° (normalno)"), 0}, {"90° CW", 90}, {"180°", 180}, {"270° CCW", 270}})
         rot->addAction(label, this, [this, deg = deg] { m_engine->setRotation(deg); });
     video->addSeparator();
-    QAction *deint = video->addAction("Deinterlace");
+    QAction *deint = video->addAction(tx("Deinterlace"));
     deint->setCheckable(true);
     deint->setChecked(m_engine->deinterlace());
     connect(deint, &QAction::triggered, m_engine, &MpvEngine::setDeinterlace);
     video->addSeparator();
-    QMenu *eq = video->addMenu("Podešavanja slike");
-    for (const auto &[prop, name] : QList<QPair<QString, QString>>{{"brightness", "Svetlina"}, {"contrast", "Kontrast"},
-                                                                    {"saturation", "Saturacija"}, {"gamma", "Gamma"}, {"hue", "Nijansa"}}) {
+    QMenu *eq = video->addMenu(tx("Podešavanja slike"));
+    for (const auto &[prop, name] : QList<QPair<QString, QString>>{{"brightness", tx("Svetlina")}, {"contrast", tx("Kontrast")},
+                                                                    {"saturation", tx("Saturacija")}, {"gamma", tx("Gamma")}, {"hue", tx("Nijansa")}}) {
         const int cur = m_engine->videoEq(prop);
         QMenu *pm = eq->addMenu(QString("%1  [%2]").arg(name).arg(cur));
-        for (const auto &[label, v] : QList<QPair<QString, int>>{{"Reset (0)", 0}, {"+10", cur + 10}, {"+5", cur + 5},
+        for (const auto &[label, v] : QList<QPair<QString, int>>{{tx("Reset (0)"), 0}, {"+10", cur + 10}, {"+5", cur + 5},
                                                                   {"-5", cur - 5}, {"-10", cur - 10}})
             pm->addAction(label, this, [this, prop = prop, v = v] { m_engine->setVideoEq(prop, v); });
     }
     video->addSeparator();
-    video->addAction("Reset sve video opcije", this, &MainWindow::resetVideoSettings);
+    video->addAction(tx("Reset sve video opcije"), this, &MainWindow::resetVideoSettings);
     video->addSeparator();
-    QMenu *ss = video->addMenu("Screenshot");
-    ss->addAction("Sa titlovima", this, [this] { m_engine->screenshot("subtitles"); });
-    ss->addAction("Bez titlova", this, [this] { m_engine->screenshot("video"); });
+    QMenu *ss = video->addMenu(tx("Screenshot"));
+    ss->addAction(tx("Sa titlovima"), this, [this] { m_engine->screenshot("subtitles"); });
+    ss->addAction(tx("Bez titlova"), this, [this] { m_engine->screenshot("video"); });
     menu.addSeparator();
 
-    menu.addAction(m_fullscreen ? "🗗  Izađi iz fullscreen-a" : "⛶  Fullscreen", this, &MainWindow::toggleFullscreen);
-    QAction *pl = menu.addAction("☰  Playlist", this, &MainWindow::togglePlaylist);
+    menu.addAction(m_fullscreen ? tx("🗗  Izađi iz fullscreen-a") : tx("⛶  Fullscreen"), this, &MainWindow::toggleFullscreen);
+    QAction *pl = menu.addAction(tx("☰  Playlist"), this, &MainWindow::togglePlaylist);
     pl->setCheckable(true);
     pl->setChecked(m_playlist->isVisible());
     menu.addSeparator();
-    menu.addAction("⚙  Podešavanja...", this, [this] { openSettings(); });
-    menu.addAction("ℹ  O programu...", this, [this] {
+    menu.addAction(tx("⚙  Podešavanja..."), this, [this] { openSettings(); });
+    menu.addAction(tx("ℹ  O programu..."), this, [this] {
         AboutDialog dlg(this);
         dlg.exec();
     });

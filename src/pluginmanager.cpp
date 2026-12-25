@@ -1,4 +1,5 @@
 #include "pluginmanager.h"
+#include "i18n.h"
 #include "config.h"
 #include "waveplugin.h"
 
@@ -29,7 +30,7 @@ void PluginManager::loadAll(const QStringList &dirs)
             e.name = meta["MetaData"].toObject()["name"].toString();
             if (meta["IID"].toString() != WavePlugin_iid || e.name.isEmpty()) {
                 e.name.clear();
-                e.error = "Potreban WavePlayer IID i metadata.json sa poljem name";
+                e.error = tx("Potreban WavePlayer IID i metadata.json sa poljem name");
                 m_entries << e;
                 continue;
             }
@@ -42,14 +43,14 @@ void PluginManager::loadAll(const QStringList &dirs)
             }
             e.plugin = qobject_cast<WavePlugin *>(loader.instance());
             if (!e.plugin) {
-                e.error = loader.instance() ? "nije WavePlayer plugin (pogrešan IID/verzija API-ja)" : loader.errorString();
+                e.error = loader.instance() ? tx("nije WavePlayer plugin (pogrešan IID/verzija API-ja)") : loader.errorString();
                 qWarning().noquote() << "Plugin" << fi.fileName() << "nije učitan:" << e.error;
                 m_entries << e;
                 continue;
             }
             const QString name = e.name;
             if (e.plugin->name() != name) {
-                e.error = "Ime plugina ne odgovara metapodacima";
+                e.error = tx("Ime plugina ne odgovara metapodacima");
                 e.plugin = nullptr;
                 m_entries << e;
                 continue;
@@ -60,7 +61,7 @@ void PluginManager::loadAll(const QStringList &dirs)
                 e.subtitles = qobject_cast<WaveSubtitlePlugin *>(loader.instance());
                 qInfo().noquote() << QString("Plugin učitan: %1 v%2 (%3)").arg(name, e.plugin->version(), e.plugin->description());
             } else {
-                e.error = "initialize() nije uspeo";
+                e.error = tx("initialize() nije uspeo");
                 qWarning() << "Plugin inicijalizacija neuspešna:" << name;
             }
             m_entries << e;
@@ -98,7 +99,7 @@ QList<WaveSubtitlePlugin *> PluginManager::subtitlePlugins() const
 void PluginManager::showDialog(QWidget *parent)
 {
     QDialog dlg(parent);
-    dlg.setWindowTitle("🧩 Plugini");
+    dlg.setWindowTitle(tx("🧩 Plugini"));
     dlg.setObjectName("settingsDialog");
     dlg.setMinimumSize(520, 360);
     auto *layout = new QVBoxLayout(&dlg);
@@ -106,7 +107,7 @@ void PluginManager::showDialog(QWidget *parent)
     auto *list = new QWidget;
     auto *ll = new QVBoxLayout(list);
     if (m_entries.isEmpty())
-        ll->addWidget(new QLabel("Nema instaliranih plugina.\n\nKopiraj .so fajl u:\n" + Config::configDir() + "/plugins"));
+        ll->addWidget(new QLabel(tx("Nema instaliranih plugina.\n\nKopiraj .so fajl u:\n") + Config::configDir() + "/plugins"));
     for (const Entry &e : std::as_const(m_entries)) {
         auto *row = new QHBoxLayout;
         QString text = e.plugin ? QString("<b>%1  %2</b>  v%3<br><small>%4</small>")
@@ -118,16 +119,16 @@ void PluginManager::showDialog(QWidget *parent)
         label->setWordWrap(true);
         row->addWidget(label, 1);
         if (!e.name.isEmpty()) {
-            auto *active = new QCheckBox("Aktivan");
+            auto *active = new QCheckBox(tx("Aktivan"));
             active->setChecked(m_config.get("plugins.active." + e.name, e.activeByDefault).toBool());
             QObject::connect(active, &QCheckBox::toggled, &dlg, [this, name = e.name, &dlg](bool on) {
                 m_config.set("plugins.active." + name, on);
                 m_config.save();
-                QMessageBox::information(&dlg, "Plugini", "Promena će biti primenjena nakon restartovanja plejera.");
+                QMessageBox::information(&dlg, tx("Plugini"), tx("Promena će biti primenjena nakon restartovanja plejera."));
             });
             row->addWidget(active);
             if (e.enabled && e.plugin->hasConfigure()) {
-                auto *cfg = new QPushButton("⚙ Podesi");
+                auto *cfg = new QPushButton(tx("⚙ Podesi"));
                 cfg->setObjectName("settingsSecondaryBtn");
                 WavePlugin *p = e.plugin;
                 QObject::connect(cfg, &QPushButton::clicked, &dlg, [p, &dlg] { p->configure(&dlg); });
@@ -142,7 +143,7 @@ void PluginManager::showDialog(QWidget *parent)
     scroll->setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }");
     scroll->setWidget(list);
     layout->addWidget(scroll, 1);
-    auto *close = new QPushButton("Zatvori");
+    auto *close = new QPushButton(tx("Zatvori"));
     close->setObjectName("settingsSecondaryBtn");
     QObject::connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
     layout->addWidget(close, 0, Qt::AlignRight);

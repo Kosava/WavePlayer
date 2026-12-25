@@ -1,4 +1,5 @@
 #include "aboutdialog.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -39,25 +40,25 @@ static const char *TORRENT_NOTICE_SR =
 
 TorrentNoticeDialog::TorrentNoticeDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle("🧲 Torrent — obaveštenje");
+    setWindowTitle(tx("🧲 Torrent — obaveštenje"));
     setMinimumWidth(480);
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(12);
     layout->setContentsMargins(18, 18, 18, 18);
 
-    auto *text = new QLabel(TORRENT_NOTICE_SR);
+    auto *text = new QLabel(tx(TORRENT_NOTICE_SR));
     text->setWordWrap(true);
     text->setTextFormat(Qt::RichText);
     layout->addWidget(text);
 
-    m_dontShow = new QCheckBox("Ne prikazuj ponovo");
+    m_dontShow = new QCheckBox(tx("Ne prikazuj ponovo"));
     m_dontShow->setChecked(true);
     layout->addWidget(m_dontShow);
 
     auto *buttons = new QHBoxLayout;
     buttons->addStretch();
-    auto *cancel = new QPushButton("Odustani");
-    auto *ok = new QPushButton("Razumem, nastavi");
+    auto *cancel = new QPushButton(tx("Odustani"));
+    auto *ok = new QPushButton(tx("Razumem, nastavi"));
     ok->setDefault(true);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
@@ -70,7 +71,7 @@ bool TorrentNoticeDialog::dontShowAgain() const { return m_dontShow->isChecked()
 
 AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle("O programu — WavePlayer");
+    setWindowTitle(tx("O programu — WavePlayer"));
     setMinimumSize(520, 520);
 
     auto *outer = new QVBoxLayout(this);
@@ -80,7 +81,7 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
     auto *title = new QLabel(QString("<span style='font-size:22px; font-weight:600;'>WavePlayer</span>"
                                      "&nbsp;&nbsp;<span style='color:#888;'>v%1</span>").arg(APP_VERSION));
     outer->addWidget(title);
-    auto *sub = new QLabel(QString("Video plejer za Linux — C++/Qt6 + mpv &nbsp;·&nbsp; MIT licenca<br>"
+    auto *sub = new QLabel(tx("Video plejer za Linux — C++/Qt6 + mpv &nbsp;·&nbsp; MIT licenca<br>"
                                    "<a href='%1'>%1</a>").arg(REPO_URL));
     sub->setOpenExternalLinks(true);
     outer->addWidget(sub);
@@ -97,13 +98,14 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
         t->setTextInteractionFlags(Qt::TextSelectableByMouse);
         bl->addWidget(t);
     };
-    section("Pravna napomena", LEGAL_DISCLAIMER_SR);
-    section("Legal notice", LEGAL_DISCLAIMER_EN);
-    section("Servisi trećih strana",
-            "This product uses the TMDB API but is not endorsed or certified by TMDB.\n\n"
+    section(tx("Pravna napomena"), tx(LEGAL_DISCLAIMER_SR));
+    if (uiLanguage() != "en")
+        section("Legal notice", LEGAL_DISCLAIMER_EN);
+    section(tx("Servisi trećih strana"),
+            tx("This product uses the TMDB API but is not endorsed or certified by TMDB.\n\n"
             "Titlovi: OpenSubtitles, Podnapisi.net, Titlovi.com, Subdl — sadržaj i "
             "uslovi korišćenja pripadaju tim servisima.\n"
-            "Reprodukcija: mpv (libmpv). Torrent: libtorrent.");
+            "Reprodukcija: mpv (libmpv). Torrent: libtorrent."));
     bl->addStretch();
 
     auto *scroll = new QScrollArea;
@@ -111,7 +113,7 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
     scroll->setWidget(body);
     outer->addWidget(scroll, 1);
 
-    auto *close = new QPushButton("Zatvori");
+    auto *close = new QPushButton(tx("Zatvori"));
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     auto *row = new QHBoxLayout;
     row->addStretch();

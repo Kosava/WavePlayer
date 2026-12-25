@@ -1,4 +1,5 @@
 #include "torrentoverlay.h"
+#include "i18n.h"
 #include "torrentengine.h"
 
 #include <QEvent>
@@ -32,7 +33,7 @@ TorrentOverlay::TorrentOverlay(QWidget *parent) : QWidget(parent)
     c->setContentsMargins(14, 10, 14, 10);
     c->setSpacing(5);
 
-    m_title = styledLabel("⏳ Buffering torrent...", "color: #ffffff; font-size: 13px; font-weight: bold;");
+    m_title = styledLabel(tx("⏳ Buffering torrent..."), "color: #ffffff; font-size: 13px; font-weight: bold;");
     c->addWidget(m_title);
 
     m_buffer = new QProgressBar;
@@ -68,17 +69,17 @@ void TorrentOverlay::updateStatus(const TorrentStatus &st)
 {
     QString title;
     switch (st.state) {
-    case TorrentState::LoadingMetadata: title = "🔍 Učitavanje metapodataka..."; break;
-    case TorrentState::Downloading: title = "⬇ Preuzimanje..."; break;
+    case TorrentState::LoadingMetadata: title = tx("🔍 Učitavanje metapodataka..."); break;
+    case TorrentState::Downloading: title = tx("⬇ Preuzimanje..."); break;
     case TorrentState::Buffering:
-        title = QString("⏳ Buffering (%1%)").arg(int(st.bufferProgress * 100));
+        title = tx("⏳ Buffering (%1%)").arg(int(st.bufferProgress * 100));
         if (!st.detail.isEmpty())
             title += " — " + st.detail;
         break;
-    case TorrentState::Ready: title = "✅ Spreman za reprodukciju"; break;
-    case TorrentState::Streaming: title = "▶ Streaming..."; break;
-    case TorrentState::Seeding: title = "⬆ Seeding"; break;
-    case TorrentState::Paused: title = "⏸ Pauzirano"; break;
+    case TorrentState::Ready: title = tx("✅ Spreman za reprodukciju"); break;
+    case TorrentState::Streaming: title = tx("▶ Streaming..."); break;
+    case TorrentState::Seeding: title = tx("⬆ Seeding"); break;
+    case TorrentState::Paused: title = tx("⏸ Pauzirano"); break;
     case TorrentState::Error: title = "❌ " + st.errorMessage.left(40); break;
     case TorrentState::Idle: break;
     }
@@ -95,7 +96,7 @@ void TorrentOverlay::updateStatus(const TorrentStatus &st)
                             .arg(TorrentEngine::formatSize(st.downloaded),
                                  st.totalSize > 0 ? TorrentEngine::formatSize(st.totalSize) : "?")
                             .arg(st.progress * 100, 0, 'f', 1));
-    m_peers->setText(QString("👥 %1 (%2 seeds)").arg(st.numPeers).arg(st.numSeeds));
+    m_peers->setText(tx("👥 %1 (%2 seeds)").arg(st.numPeers).arg(st.numSeeds));
 
     const qint64 eta = st.etaSeconds, h = eta / 3600, m = (eta % 3600) / 60, s = eta % 60;
     m_eta->setText(eta <= 0 ? QString() : h > 0 ? QString("ETA %1h %2m").arg(h).arg(m)

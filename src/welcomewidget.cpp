@@ -1,4 +1,5 @@
 #include "welcomewidget.h"
+#include "i18n.h"
 #include "mediautil.h"
 #include "resumestore.h"
 
@@ -89,13 +90,13 @@ static QString relativeTime(const QFileInfo &fi)
         return {};
     const double hours = fi.lastModified().secsTo(QDateTime::currentDateTime()) / 3600.0;
     if (hours < 1)
-        return "Upravo";
+        return tx("Upravo");
     if (hours < 24)
-        return QString("Pre %1h").arg(int(hours));
+        return tx("Pre %1h").arg(int(hours));
     if (hours < 48)
-        return "Juče";
+        return tx("Juče");
     const int days = int(hours / 24);
-    return days < 30 ? QString("Pre %1d").arg(days) : fi.lastModified().toString("dd.MM.yyyy");
+    return days < 30 ? tx("Pre %1d").arg(days) : fi.lastModified().toString("dd.MM.yyyy");
 }
 
 static ClickableFrame *recentItem(const QString &path, const std::optional<QPair<double, double>> &resume)
@@ -127,12 +128,12 @@ static ClickableFrame *recentItem(const QString &path, const std::optional<QPair
     item->setToolTip(path);
     info->addWidget(name);
 
-    QString meta = audio ? "Audio" : "Video";
-    meta += " • " + (fi.exists() ? sizeText(fi.size()) : "fajl nije dostupan");
+    QString meta = audio ? tx("Audio") : tx("Video");
+    meta += " • " + (fi.exists() ? sizeText(fi.size()) : tx("fajl nije dostupan"));
     if (resume) {
         const auto [pos, dur] = *resume;
         const int pct = dur > 0 ? int(pos / dur * 100) : 0;
-        meta += QString(" • ▶ nastavak od %1 (%2%)").arg(formatTime(pos)).arg(pct);
+        meta += tx(" • ▶ nastavak od %1 (%2%)").arg(formatTime(pos)).arg(pct);
     }
     info->addWidget(label(meta, "recentMeta"));
     layout->addLayout(info, 1);
@@ -167,7 +168,7 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
     logo->setAlignment(Qt::AlignCenter);
     layout->addWidget(logo);
     layout->addSpacing(8);
-    auto *subtitle = new QLabel("Izaberite način reprodukcije");
+    auto *subtitle = new QLabel(tx("Izaberite način reprodukcije"));
     subtitle->setObjectName("welcomeSubtitle");
     subtitle->setAlignment(Qt::AlignCenter);
     layout->addWidget(subtitle);
@@ -175,9 +176,9 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
 
     auto *cards = new QHBoxLayout;
     cards->setSpacing(20);
-    auto *open = modeCard("📂", "Otvori fajl", "MP4, MKV, AVI, MP3, FLAC i drugi formati sa računara", "Ctrl+O");
-    auto *torrent = modeCard("🧲", "Torrent stream", "Streamuj video iz magnet linkova ili .torrent fajlova", "Ctrl+T");
-    auto *url = modeCard("🌐", "Mrežni stream", "Unesi URL za direktan stream sa interneta", "Ctrl+U");
+    auto *open = modeCard("📂", tx("Otvori fajl"), tx("MP4, MKV, AVI, MP3, FLAC i drugi formati sa računara"), "Ctrl+O");
+    auto *torrent = modeCard("🧲", tx("Torrent stream"), tx("Streamuj video iz magnet linkova ili .torrent fajlova"), "Ctrl+T");
+    auto *url = modeCard("🌐", tx("Mrežni stream"), tx("Unesi URL za direktan stream sa interneta"), "Ctrl+U");
     connect(open, &ClickableFrame::clicked, this, &WelcomeWidget::openFileRequested);
     connect(torrent, &ClickableFrame::clicked, this, &WelcomeWidget::openTorrentRequested);
     connect(url, &ClickableFrame::clicked, this, &WelcomeWidget::openUrlRequested);
@@ -194,11 +195,11 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
     recentLayout->setSpacing(12);
 
     auto *header = new QHBoxLayout;
-    auto *headerLabel = new QLabel("📋  Nedavno otvarani");
+    auto *headerLabel = new QLabel(tx("📋  Nedavno otvarani"));
     headerLabel->setObjectName("recentHeader");
     header->addWidget(headerLabel);
     header->addStretch();
-    auto *clearBtn = new QPushButton("Očisti istoriju");
+    auto *clearBtn = new QPushButton(tx("Očisti istoriju"));
     clearBtn->setObjectName("recentClearBtn");
     clearBtn->setCursor(Qt::PointingHandCursor);
     clearBtn->setFlat(true);
@@ -215,7 +216,7 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
     m_fileList->setContentsMargins(0, 0, 0, 0);
     recentLayout->addLayout(m_fileList);
 
-    m_empty = new QLabel("Nema nedavnih fajlova");
+    m_empty = new QLabel(tx("Nema nedavnih fajlova"));
     m_empty->setObjectName("recentEmpty");
     m_empty->setAlignment(Qt::AlignCenter);
     m_empty->setVisible(false);
@@ -224,13 +225,13 @@ WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
     layout->addWidget(recent);
     layout->addStretch();
 
-    auto *hint = new QLabel("Ili prevucite fajl direktno u prozor");
+    auto *hint = new QLabel(tx("Ili prevucite fajl direktno u prozor"));
     hint->setObjectName("welcomeDropHint");
     hint->setAlignment(Qt::AlignCenter);
     layout->addSpacing(20);
     auto *footer = new QHBoxLayout;
-    auto *playlist = new QPushButton("Plejlista");
-    auto *settings = new QPushButton("Podešavanja");
+    auto *playlist = new QPushButton(tx("Plejlista"));
+    auto *settings = new QPushButton(tx("Podešavanja"));
     for (auto *button : {playlist, settings}) {
         button->setObjectName("recentClearBtn");
         button->setCursor(Qt::PointingHandCursor);

@@ -2,6 +2,8 @@
 // Podešavanja. Svaki kontrolni widget se pravi preko helpera (check/spin/combo...)
 // koji ga odmah veže za config ključ — učitavanje i čuvanje su na jednom mestu.
 
+#include "i18n.h"
+
 #include <QDialog>
 #include <QHash>
 #include <functional>
@@ -28,7 +30,7 @@ signals:
 
 private:
     // Helperi: widget + vezivanje za config ključ
-    QCheckBox *check(const QString &key, bool def, const QString &text = "Omogući");
+    QCheckBox *check(const QString &key, bool def, const QString &text = tx("Omogući"));
     QSpinBox *spin(const QString &key, int def, int min, int max, int step, const QString &suffix,
                    const QString &special = {});
     QDoubleSpinBox *dspin(const QString &key, double def, double min, double max, double step,

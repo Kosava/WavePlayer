@@ -1,4 +1,5 @@
 #include "gamepaddecoder.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <linux/input.h>
@@ -13,13 +14,13 @@ void GamepadDecoder::setAxisRange(int absCode, int min, int max) { m_ranges.inse
 QList<QPair<QString, QString>> GamepadDecoder::buttons()
 {
     return {
-        {"SOUTH", "Dole  (A / ✕)"}, {"EAST", "Desno  (B / ○)"}, {"NORTH", "Gore  (Y / △)"}, {"WEST", "Levo  (X / □)"},
+        {"SOUTH", tx("Dole  (A / ✕)")}, {"EAST", tx("Desno  (B / ○)")}, {"NORTH", tx("Gore  (Y / △)")}, {"WEST", tx("Levo  (X / □)")},
         {"LB", "LB / L1"}, {"RB", "RB / R1"}, {"LT", "LT / L2"}, {"RT", "RT / R2"},
         {"SELECT", "Back / Select / Share"}, {"START", "Start / Options"}, {"GUIDE", "Guide / PS / Home"},
-        {"LS", "Klik levog stika (L3)"}, {"RS", "Klik desnog stika (R3)"},
-        {"DPAD_UP", "D-pad gore"}, {"DPAD_DOWN", "D-pad dole"}, {"DPAD_LEFT", "D-pad levo"}, {"DPAD_RIGHT", "D-pad desno"},
-        {"LS_LEFT", "Levi stik levo"}, {"LS_RIGHT", "Levi stik desno"}, {"LS_UP", "Levi stik gore"}, {"LS_DOWN", "Levi stik dole"},
-        {"RS_LEFT", "Desni stik levo"}, {"RS_RIGHT", "Desni stik desno"}, {"RS_UP", "Desni stik gore"}, {"RS_DOWN", "Desni stik dole"},
+        {"LS", tx("Klik levog stika (L3)")}, {"RS", tx("Klik desnog stika (R3)")},
+        {"DPAD_UP", tx("D-pad gore")}, {"DPAD_DOWN", tx("D-pad dole")}, {"DPAD_LEFT", tx("D-pad levo")}, {"DPAD_RIGHT", tx("D-pad desno")},
+        {"LS_LEFT", tx("Levi stik levo")}, {"LS_RIGHT", tx("Levi stik desno")}, {"LS_UP", tx("Levi stik gore")}, {"LS_DOWN", tx("Levi stik dole")},
+        {"RS_LEFT", tx("Desni stik levo")}, {"RS_RIGHT", tx("Desni stik desno")}, {"RS_UP", tx("Desni stik gore")}, {"RS_DOWN", tx("Desni stik dole")},
     };
 }
 
