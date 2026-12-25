@@ -69,6 +69,28 @@ if(WAVE_BUILD_EXAMPLE_PLUGIN)
     install(TARGETS hello_plugin DESTINATION ${WAVE_PLUGIN_DIR})
 endif()
 
+# Jezičar: prevod hrvatskih titlova. Jezgro je u Rust-u, pa se bez cargo-a preskače.
+find_program(CARGO cargo)
+option(WAVE_BUILD_JEZICAR_PLUGIN "Build Jezičar subtitle plugin (needs Rust)" ON)
+if(WAVE_BUILD_JEZICAR_PLUGIN AND NOT CARGO)
+    message(WARNING "cargo nije pronađen: dodatak Jezičar se ne gradi")
+elseif(WAVE_BUILD_JEZICAR_PLUGIN)
+    set(JEZICAR_LIB "${CMAKE_BINARY_DIR}/jezicar/release/libjezicar_ffi.a")
+    add_custom_target(jezicar_core
+        COMMAND ${CMAKE_COMMAND} -E env "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/jezicar" ${CARGO} build --quiet --release --locked -p jezicar-ffi
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/plugins/jezicar"
+        BYPRODUCTS "${JEZICAR_LIB}"
+        VERBATIM)
+    add_library(jezicar_plugin MODULE plugins/jezicar/jezicarplugin.cpp)
+    add_dependencies(jezicar_plugin jezicar_core)
+    target_include_directories(jezicar_plugin PRIVATE include)
+    target_link_libraries(jezicar_plugin PRIVATE Qt6::Widgets "${JEZICAR_LIB}")
+    # Rad sa arhivama iz jezgra ovde se ne koristi: gc-sections ga izbacuje, pa libarchive ne treba.
+    target_link_options(jezicar_plugin PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--gc-sections" "LINKER:--no-undefined")
+    set_target_properties(jezicar_plugin PROPERTIES CXX_VISIBILITY_PRESET hidden)
+    install(TARGETS jezicar_plugin DESTINATION ${WAVE_PLUGIN_DIR})
+endif()
+
 enable_testing()
 add_executable(test_core tests/test_core.cpp)
 target_link_libraries(test_core PRIVATE wavecore)
@@ -85,3 +107,11 @@ add_test(NAME test_cinema COMMAND test_cinema -platform offscreen)
 add_executable(test_subtitles tests/test_subtitles.cpp src/subtitlesearch.cpp src/subtitledialog.cpp src/themes.cpp resources/resources.qrc)
 target_link_libraries(test_subtitles PRIVATE Qt6::Widgets wavecore Qt6::Network Qt6::Test)
 add_test(NAME test_subtitles COMMAND test_subtitles -platform offscreen)
+if(TARGET jezicar_plugin)
+    add_executable(test_jezicar tests/test_jezicar.cpp)
+    add_dependencies(test_jezicar jezicar_plugin)
+    target_include_directories(test_jezicar PRIVATE include)
+    target_compile_definitions(test_jezicar PRIVATE JEZICAR_PLUGIN="$<TARGET_FILE:jezicar_plugin>")
+    target_link_libraries(test_jezicar PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME test_jezicar COMMAND test_jezicar -platform offscreen)
+endif()

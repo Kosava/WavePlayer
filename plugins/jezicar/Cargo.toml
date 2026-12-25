@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["core", "ffi"]
+
+[workspace.package]
+version = "2.4.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["Alen"]
+rust-version = "1.95"
+
+[profile.release]
+codegen-units = 4
+strip = "debuginfo"

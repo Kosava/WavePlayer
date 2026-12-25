@@ -63,6 +63,10 @@ Drop a subtitle onto the video or press **Ctrl+Shift+S**. WavePlayer checks near
 
 Configure providers and credentials under **Settings → Add-ons** (`Podešavanja → Dodaci`). OpenSubtitles.com requires your own API key. For ZIP downloads, WavePlayer checks episode numbers and language hints and prompts you when several candidates tie.
 
+#### Croatian to Serbian subtitles
+
+The bundled Jezičar plugin translates Croatian text subtitles to Serbian offline, in Latin or Cyrillic script. It is off by default. Enable it under **Dodaci → Plugini** and restart the player. Croatian `.srt`, `.vtt`, `.ass`, `.ssa` and text `.sub` files are then translated when they load. The original file is never changed and stays in the subtitle list, so **S** switches between the two. Subtitles embedded in the video are not translated.
+
 ### Library and integrations
 
 - Scan folders in the background, browse recent items and favorites, and look up movie details with a TMDb API key.
@@ -75,7 +79,7 @@ Configure providers and credentials under **Settings → Add-ons** (`Podešavanj
 For a local development build on Arch Linux:
 
 ```bash
-sudo pacman -S --needed base-devel cmake boost qt6-base qt6-wayland qt6-svg mpv libtorrent-rasterbar zlib libsecret
+sudo pacman -S --needed base-devel cmake boost rust qt6-base qt6-wayland qt6-svg mpv libtorrent-rasterbar zlib libsecret
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
@@ -90,10 +94,12 @@ Passwords and API keys use `secret-tool` from `libsecret` and an unlocked Secret
 
 ## Native plugins
 
+The Jezičar plugin lives in `plugins/jezicar` and needs Rust to build. Pass `-DWAVE_BUILD_JEZICAR_PLUGIN=OFF` to skip it. Its core and dictionaries come from [Jezičar](https://github.com/Kosava/Jezicar) and are licensed under GPL-3.0-or-later. Update them with `plugins/jezicar/sync.sh /path/to/jezicar`.
+
 See [the public API](include/waveplugin.h) and [the Hello example](examples/hello-plugin). WavePlayer loads native Qt plugins from `~/.config/WavePlayer/plugins/` and `/usr/lib/waveplayer/plugins/`. Only install plugins you trust.
 
 Declare `Q_PLUGIN_METADATA(IID WavePlugin_iid FILE "metadata.json")` and set the metadata name to match `name()`, for example `{"name":"Hello"}`. Rebuild older plugins without this metadata. Plugin activation changes take effect on restart. Pass `-DWAVE_BUILD_EXAMPLE_PLUGIN=OFF` to CMake to omit the example.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The Jezičar plugin in `plugins/jezicar` is licensed separately under [GPL-3.0-or-later](plugins/jezicar/LICENSE).

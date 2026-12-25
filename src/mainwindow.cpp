@@ -63,7 +63,8 @@ public:
         const PlaybackState st = e->state();
         return {{"state", st == PlaybackState::Playing ? "PLAYING" : st == PlaybackState::Paused ? "PAUSED" : "STOPPED"},
                 {"position", e->position()}, {"duration", e->duration()}, {"volume", e->volume()},
-                {"muted", e->muted()}, {"speed", e->speed()}, {"width", e->videoWidth()}, {"height", e->videoHeight()}};
+                {"muted", e->muted()}, {"speed", e->speed()}, {"width", e->videoWidth()}, {"height", e->videoHeight()},
+                {"subtitle", m_w->subtitleChoice()["path"].toString()}};
     }
     QVariant config(const QString &key, const QVariant &def) const override { return m_w->m_config.get(key, def); }
     void setConfig(const QString &key, const QVariant &value) override
@@ -473,7 +474,9 @@ void MainWindow::mediaLoaded()
         m_queuedSubtitle.clear();
         onSubtitleDropped(queued);
     } else {
-        m_engine->restoreSubtitle(m_resume.subtitle(m_currentFile));
+        const QJsonObject saved = m_resume.subtitle(m_currentFile);
+        m_engine->restoreSubtitle(saved);
+        if (!saved["original"].toBool()) processSubtitle();
     }
     applyPendingResume(m_engine->getProp("duration").toDouble());
 }
@@ -481,7 +484,35 @@ void MainWindow::mediaLoaded()
 void MainWindow::rememberSubtitle()
 {
     if (!m_mediaReady || m_currentFile.isEmpty()) return;
-    m_resume.setSubtitle(m_currentFile, m_engine->subtitleChoice());
+    m_resume.setSubtitle(m_currentFile, subtitleChoice());
+}
+
+// Izbor za pamćenje: obrađen titl je privremen, pa se pamti njegov original.
+QJsonObject MainWindow::subtitleChoice() const
+{
+    QJsonObject choice = m_engine->subtitleChoice();
+    const QString path = choice["path"].toString();
+    const QString original = m_processedSubtitles.value(path);
+    if (!original.isEmpty())
+        choice["path"] = original;
+    else if (!path.isEmpty() && m_processedSubtitles.values().contains(path))
+        choice["original"] = true;   // korisnik je izabrao original umesto obrađenog
+    return choice;
+}
+
+// Nudi aktivan titl iz fajla dodacima; prvi koji vrati novi fajl dobija svoju traku.
+void MainWindow::processSubtitle()
+{
+    const QString path = m_engine->subtitleChoice()["path"].toString();
+    if (path.isEmpty() || m_processedSubtitles.contains(path)) return;
+    for (WaveSubtitlePlugin *plugin : m_plugins->subtitlePlugins()) {
+        const QString processed = plugin->processSubtitle(path);
+        if (processed.isEmpty()) continue;
+        m_processedSubtitles.insert(QFileInfo(processed).absoluteFilePath(), path);
+        if (!m_engine->restoreSubtitle({{"kind","external"},{"path",processed}}, plugin->subtitleTitle()))
+            m_engine->restoreSubtitle({{"kind","external"},{"path",path}});
+        return;
+    }
 }
 
 void MainWindow::updatePlayerBar()
@@ -498,6 +529,7 @@ void MainWindow::onSubtitleDropped(const QString &path)
     if (m_engine->restoreSubtitle({{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}})) {
         m_resume.setSubtitle(m_currentFile, {{"kind","external"},{"path",QFileInfo(path).absoluteFilePath()}});
         m_overlay->showTitle("Titl: " + QFileInfo(path).fileName());
+        processSubtitle();
         if (m_barVisible) {
             m_previousSubPos.clear();
             m_barVisible = false;

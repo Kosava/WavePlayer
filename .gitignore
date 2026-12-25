@@ -159,3 +159,6 @@ media_library.json
 # Internal review notes
 /AUDIT.md
 /AUDIT-*.md
+
+# Rust (dodatak Jezičar)
+/plugins/jezicar/target/

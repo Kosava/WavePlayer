@@ -34,7 +34,8 @@ void PluginManager::loadAll(const QStringList &dirs)
                 continue;
             }
             if (seen.contains(e.name)) continue;
-            if (!m_config.get("plugins.active." + e.name,true).toBool()) {
+            e.activeByDefault = meta["MetaData"].toObject()["active"].toBool(true);
+            if (!m_config.get("plugins.active." + e.name, e.activeByDefault).toBool()) {
                 seen << e.name;
                 m_entries << e;
                 continue;
@@ -56,6 +57,7 @@ void PluginManager::loadAll(const QStringList &dirs)
             seen << name;
             if (e.plugin->initialize(m_host)) {
                 e.enabled = true;
+                e.subtitles = qobject_cast<WaveSubtitlePlugin *>(loader.instance());
                 qInfo().noquote() << QString("Plugin učitan: %1 v%2 (%3)").arg(name, e.plugin->version(), e.plugin->description());
             } else {
                 e.error = "initialize() nije uspeo";
@@ -84,6 +86,15 @@ QList<WavePlugin *> PluginManager::active() const
     return out;
 }
 
+QList<WaveSubtitlePlugin *> PluginManager::subtitlePlugins() const
+{
+    QList<WaveSubtitlePlugin *> out;
+    for (const Entry &e : m_entries)
+        if (e.enabled && e.subtitles)
+            out << e.subtitles;
+    return out;
+}
+
 void PluginManager::showDialog(QWidget *parent)
 {
     QDialog dlg(parent);
@@ -108,7 +119,7 @@ void PluginManager::showDialog(QWidget *parent)
         row->addWidget(label, 1);
         if (!e.name.isEmpty()) {
             auto *active = new QCheckBox("Aktivan");
-            active->setChecked(m_config.get("plugins.active." + e.name, true).toBool());
+            active->setChecked(m_config.get("plugins.active." + e.name, e.activeByDefault).toBool());
             QObject::connect(active, &QCheckBox::toggled, &dlg, [this, name = e.name, &dlg](bool on) {
                 m_config.set("plugins.active." + name, on);
                 m_config.save();

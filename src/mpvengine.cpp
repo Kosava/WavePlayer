@@ -221,9 +221,11 @@ bool MpvEngine::load(const QString &path, bool paused)
     return true;
 }
 
-bool MpvEngine::loadSubtitle(const QString &path)
+bool MpvEngine::loadSubtitle(const QString &path, const QString &title)
 {
-    if (command({"sub-add", path.toUtf8(), "select"}) < 0) {
+    QList<QByteArray> args{"sub-add", path.toUtf8(), "select"};
+    if (!title.isEmpty()) args << title.toUtf8();
+    if (command(args) < 0) {
         qWarning() << "Greška pri učitavanju titla:";
         return false;
     }
@@ -257,7 +259,7 @@ QJsonObject MpvEngine::subtitleChoice() const
     return {};
 }
 
-bool MpvEngine::restoreSubtitle(const QJsonObject &choice)
+bool MpvEngine::restoreSubtitle(const QJsonObject &choice, const QString &title)
 {
     const QString kind = choice.value("kind").toString();
     if (kind == "off") return setProp("sid","no");
@@ -279,7 +281,7 @@ bool MpvEngine::restoreSubtitle(const QJsonObject &choice)
         }
     }
     if (kind == "external")
-        return QFileInfo(path).isAbsolute() && QFileInfo(path).isFile() && isSubtitleFile(path) && loadSubtitle(path);
+        return QFileInfo(path).isAbsolute() && QFileInfo(path).isFile() && isSubtitleFile(path) && loadSubtitle(path, title);
     return match > 0 && setProp("sid",QString::number(match));
 }
 

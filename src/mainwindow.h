@@ -6,6 +6,8 @@
 #include "cinema.h"
 #include "resumestore.h"
 
+#include <QHash>
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QElapsedTimer>
 #include <functional>
@@ -156,6 +158,9 @@ private:
     double m_resumeCardPosition = -1;
     void mediaLoaded();
     void rememberSubtitle();
+    QJsonObject subtitleChoice() const;
+    void processSubtitle();
+    QHash<QString, QString> m_processedSubtitles;   // obrađen titl → original
     void updatePlayerBar();
     double m_resumeFloor = 0;
     bool m_torrentPending = false;

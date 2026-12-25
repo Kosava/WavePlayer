@@ -42,9 +42,9 @@ public:
     void shutdown();
 
     bool load(const QString &path, bool paused = false);   // paused: playback.auto_play isključen
-    bool loadSubtitle(const QString &path);
+    bool loadSubtitle(const QString &path, const QString &title = {});
     QJsonObject subtitleChoice() const;
-    bool restoreSubtitle(const QJsonObject &choice);
+    bool restoreSubtitle(const QJsonObject &choice, const QString &title = {});
     void play();
     void pause();
     std::optional<PlaybackState> togglePause();   // vraća OČEKIVANO novo stanje

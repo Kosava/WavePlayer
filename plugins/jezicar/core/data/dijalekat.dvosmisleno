@@ -1,0 +1,114 @@
+# Ekavske reči sa više mogućih ijekavskih oblika. Prvi oblik se koristi, a program
+# prijavljuje reč kao nesigurnu. Kada je prvi oblik isti kao ekavski, reč se ne menja.
+svet: svijet, svet
+sveta: svijeta, sveta
+svetu: svijetu, svetu
+svetom: svijetom, svetom
+svete: svete, svijete
+veće: veće, vijeće
+veća: veća, vijeća
+veću: veću, vijeću
+većem: većem, vijećem
+većima: većima, vijećima
+sela: sela, sjela
+selo: selo, sjelo
+seli: sjeli, seli
+sele: sjele, sele
+seo: sjeo
+sedam: sedam, sjedam
+sede: sjede, sijede
+reci: reci, rijeci
+dela: djela, dijela
+delu: djelu, dijelu
+delom: dijelom, djelom
+letu: letu, ljetu
+leta: ljeta, leta
+leti: leti, ljeti
+sreda: srijeda, sreda
+sredi: sredi, srijedi
+beg: bijeg, beg
+bega: bijega, bega
+vesti: vijesti, vesti
+sme: smije
+smem: smijem
+bela: bijela, bela
+sena: sjena, sena
+teme: teme, tjeme
+test: test
+testa: testa, tijesta
+testu: testu, tijestu
+seci: sijeci, seci
+sednice: sjednice
+smena: smjena
+voleo: volio
+pena: pjena
+besede: besjede
+sever: sjever
+lek: lijek
+raspored: raspored
+posede: posjede
+poseti: posjeti
+uvek: uvijek
+venac: vijenac
+poseta: posjeta
+beda: bijeda
+bede: bijede
+mera: mjera
+veru: vjeru
+veri: vjeri
+vera: vjera
+vere: vjere
+hleb: hljeb
+petao: pijetao
+srećan: sretan, srećan
+srećna: sretna, srećna
+srećni: sretni, srećni
+srećno: sretno, srećno
+srećne: sretne, srećne
+smeće: smeće, smjeće
+smeću: smeću, smjeću
+izvesti: izvesti, izvijesti
+nema: nema, nijema
+nemi: nijemi
+nemoj: nemoj, nijemoj
+nemu: nijemu
+povesti: povesti, povijesti
+povrede: povrede, povrijede
+uvrede: uvrede, uvrijede
+upotrebe: upotrebe, upotrijebe
+upotrebi: upotrebi, upotrijebi
+zloupotrebe: zloupotrebe, zloupotrijebe
+zloupotrebi: zloupotrebi, zloupotrijebi
+testom: testom, tijestom
+testima: testima, tijestima
+umeće: umeće, umjeće
+umeću: umeću, umjeću
+veša: veša, vješa
+petle: petle, pijetle
+petlu: petlu, pijetlu
+petlima: petlima, pijetlima
+mesna: mjesna, mesna
+mesni: mjesni, mesni
+mesne: mjesne, mesne
+mesno: mjesno, mesno
+mesnog: mjesnog, mesnog
+mesnoj: mjesnoj, mesnoj
+mesnu: mjesnu, mesnu
+video: vidio, video
+sedi: sjedi, sijedi
+svesti: svijesti, svesti
+smeh: smijeh
+presto: prijestolje
+lešnik: lješnik
+ceo: cio, cijel
+oceni: ocijeni, ocjeni
+proceni: procijeni, procjeni
+promeni: promijeni, promjeni
+primeni: primijeni, primjeni
+zameni: zamijeni, zamjeni
+razmeni: razmijeni, razmjeni
+izmeni: izmijeni, izmjeni
+smeni: smijeni, smjeni
+pobedi: pobijedi, pobjedi
+podeli: podijeli, podjeli
+cveta: cvjeta, cvijeta

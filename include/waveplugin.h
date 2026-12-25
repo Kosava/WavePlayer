@@ -8,7 +8,7 @@
 // Minimalan plugin:
 //   class Moj : public QObject, public WavePlugin {
 //       Q_OBJECT
-//       // metadata.json mora da sadrži {"name":"Moj"}
+//       // metadata.json mora da sadrži {"name":"Moj"}; "active":false znači isključen dok ga korisnik ne uključi
 //       Q_PLUGIN_METADATA(IID WavePlugin_iid FILE "metadata.json")
 //       Q_INTERFACES(WavePlugin)
 //   public:
@@ -40,7 +40,8 @@ public:
     virtual QList<QPair<QString, QString>> actions() const = 0;     // (ime, opis)
     virtual void seekTo(double seconds) = 0;
     virtual void setVolume(int volume) = 0;
-    // state ("STOPPED"/"PLAYING"/"PAUSED"), position, duration, volume, muted, speed, width, height
+    // state ("STOPPED"/"PLAYING"/"PAUSED"), position, duration, volume, muted, speed, width, height,
+    // subtitle (putanja aktivnog titla iz fajla, uvek original)
     virtual QVariantMap videoInfo() const = 0;
     virtual QVariant config(const QString &key, const QVariant &def = {}) const = 0;   // "plugins.moj.kljuc"
     virtual void setConfig(const QString &key, const QVariant &value) = 0;            // čuva odmah
@@ -70,3 +71,18 @@ public:
 
 #define WavePlugin_iid "org.waveplayer.WavePlugin/1"
 Q_DECLARE_INTERFACE(WavePlugin, WavePlugin_iid)
+
+// Opcioni dodatak uz WavePlugin: Q_INTERFACES(WavePlugin WaveSubtitlePlugin).
+// Plejer ga zove kad titl iz fajla postane aktivan. Original ostaje kao zasebna traka.
+class WaveSubtitlePlugin {
+public:
+    virtual ~WaveSubtitlePlugin() = default;
+
+    // Putanja obrađenog titla, ili prazno kad titl treba da ostane kakav jeste.
+    // Fajl mora da postoji dok plugin radi. Plejer pamti samo putanju originala.
+    virtual QString processSubtitle(const QString &path) = 0;
+    virtual QString subtitleTitle() const = 0;   // ime trake u meniju
+};
+
+#define WaveSubtitlePlugin_iid "org.waveplayer.WaveSubtitlePlugin/1"
+Q_DECLARE_INTERFACE(WaveSubtitlePlugin, WaveSubtitlePlugin_iid)

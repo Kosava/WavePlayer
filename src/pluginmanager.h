@@ -9,14 +9,17 @@ class Config;
 class QWidget;
 class WavePlayerHost;
 class WavePlugin;
+class WaveSubtitlePlugin;
 
 class PluginManager {
 public:
     struct Entry {
         WavePlugin *plugin = nullptr;   // vlasnik je QPluginLoader (root instanca)
+        WaveSubtitlePlugin *subtitles = nullptr;   // isti objekat, ako obrađuje titlove
         QString path;
         QString name;
         bool enabled = false;
+        bool activeByDefault = true;    // "active" iz metapodataka
         QString error;
     };
 
@@ -24,6 +27,7 @@ public:
     void loadAll(const QStringList &dirs);
     void shutdownAll();
     QList<WavePlugin *> active() const;
+    QList<WaveSubtitlePlugin *> subtitlePlugins() const;
     void showDialog(QWidget *parent);   // lista, uključi/isključi, podešavanja
 
 private:

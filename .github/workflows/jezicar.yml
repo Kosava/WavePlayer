@@ -1,0 +1,52 @@
+# Preuzima jezgro i bazu iz repoa Jezičara. Commit nastaje samo ako ima izmena i testovi prođu.
+name: Baza Jezičara
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: jezicar
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Kosava/Jezicar
+          path: .jezicar
+          persist-credentials: false
+      - name: Pripremi alate
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libarchive-dev
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Preuzmi
+        id: sync
+        run: |
+          plugins/jezicar/sync.sh .jezicar
+          git add plugins/jezicar
+          if git diff --cached --quiet; then
+            echo "Nema novog."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Testiraj
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          cargo test --manifest-path .jezicar/Cargo.toml -p jezicar-core
+          cargo test --locked --manifest-path plugins/jezicar/Cargo.toml -p jezicar-ffi
+      - name: Sačuvaj
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Osveži Jezičar na $(git -C .jezicar rev-parse --short HEAD)"
+          git push
