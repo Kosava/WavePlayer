@@ -1,4 +1,5 @@
 # Preuzima jezgro i bazu iz repoa Jezičara. Commit nastaje samo ako ima izmena i testovi prođu.
+# Preuzeti kod se pokreće samo u poslu bez prava upisa; drugi posao samo primenjuje izmene.
 name: Baza Jezičara
 
 on:
@@ -6,8 +7,7 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency: jezicar
 
@@ -15,8 +15,14 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Kosava/Jezicar
@@ -36,17 +42,41 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nema novog."
           else
+            mkdir "$RUNNER_TEMP/izmene"
+            git diff --cached --binary > "$RUNNER_TEMP/izmene/jezicar.patch"
+            git -C .jezicar rev-parse --short HEAD > "$RUNNER_TEMP/izmene/verzija"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+      # Pre testova, da pokrenut kod ne može da promeni ono što se čuva.
+      - uses: actions/upload-artifact@v4
+        if: steps.sync.outputs.changed == 'true'
+        with:
+          name: izmene
+          path: ${{ runner.temp }}/izmene
+          retention-days: 1
       - name: Testiraj
         if: steps.sync.outputs.changed == 'true'
         run: |
           cargo test --manifest-path .jezicar/Cargo.toml -p jezicar-core
           cargo test --locked --manifest-path plugins/jezicar/Cargo.toml -p jezicar-ffi
+
+  save:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: izmene
+          path: ${{ runner.temp }}/izmene
       - name: Sačuvaj
-        if: steps.sync.outputs.changed == 'true'
         run: |
+          git apply --index --include='plugins/jezicar/*' "$RUNNER_TEMP/izmene/jezicar.patch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Osveži Jezičar na $(git -C .jezicar rev-parse --short HEAD)"
+          git commit -m "Osveži Jezičar na $(cat "$RUNNER_TEMP/izmene/verzija")"
           git push

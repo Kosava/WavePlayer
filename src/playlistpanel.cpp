@@ -12,6 +12,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSet>
 #include <QStringDecoder>
 #include <QVBoxLayout>
 
@@ -182,9 +183,20 @@ void PlaylistPanel::onAddFiles()
         emit filesAdded(media);
 }
 
-QStringList PlaylistPanel::parseM3u(const QString &m3uPath)
+static const int MAX_M3U_DEPTH = 16;
+
+// Liste u listi se razvijaju na licu mesta. Svaka se čita jednom, pa lista koja
+// sadrži samu sebe ne može da se vrti u krug.
+static QStringList readM3u(const QString &m3uPath, QSet<QString> &seen, int depth)
 {
     QStringList entries;
+    const QString id = QFileInfo(m3uPath).canonicalFilePath();
+    if (depth > MAX_M3U_DEPTH || seen.contains(id)) {
+        qWarning() << "M3U preskočen, već je učitan ili je preduboko ugnežđen:" << m3uPath;
+        return entries;
+    }
+    if (!id.isEmpty())
+        seen.insert(id);
     QFile f(m3uPath);
     if (!f.open(QIODevice::ReadOnly)) {
         qWarning() << "Ne mogu da pročitam M3U:" << m3uPath;
@@ -201,11 +213,23 @@ QStringList PlaylistPanel::parseM3u(const QString &m3uPath)
         line = line.trimmed();
         if (line.isEmpty() || line.startsWith('#'))   // komentari / #EXTINF
             continue;
-        if (isUrl(line))
+        if (isUrl(line)) {
             entries << line;
+            continue;
+        }
+        const QString path = QDir::cleanPath(QDir::isAbsolutePath(line) ? line : dir.filePath(line));
+        const QString ext = QFileInfo(path).suffix().toLower();
+        if (ext == "m3u" || ext == "m3u8")
+            entries += readM3u(path, seen, depth + 1);
         else
-            entries << QDir::cleanPath(QDir::isAbsolutePath(line) ? line : dir.filePath(line));
+            entries << path;
     }
     qInfo() << "M3U parsiran:" << m3uPath << "→" << entries.size() << "stavki";
     return entries;
+}
+
+QStringList PlaylistPanel::parseM3u(const QString &m3uPath)
+{
+    QSet<QString> seen;
+    return readM3u(m3uPath, seen, 0);
 }

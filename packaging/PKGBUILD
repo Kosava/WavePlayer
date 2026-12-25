@@ -7,7 +7,7 @@
 
 pkgname=waveplayer
 pkgver=2.0.0
-pkgrel=17
+pkgrel=18
 pkgdesc="WavePlayer — moderan video plejer (C++/Qt6 + mpv)"
 arch=('x86_64')
 url="https://github.com/Kosava/WavePlayer"

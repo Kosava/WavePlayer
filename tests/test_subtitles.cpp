@@ -4,6 +4,8 @@
 #include "themes.h"
 #include <QCheckBox>
 #include <QMenu>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTreeWidget>
 #include <QUrlQuery>
 #include <QtTest>
@@ -90,6 +92,42 @@ class SubtitleTest : public QObject
             if (box->text()=="Hrvatski") box->click();
         menu->hide();
         QTRY_COMPARE(tree->topLevelItemCount(),2);
+    }
+    void interruptedDownloads()
+    {
+        // Prevelik i prekinut odgovor imaju HTTP 200, ali titl ne sme da se sačuva.
+        const QByteArray titl = "1\n00:00:01,000 --> 00:00:02,000\nZdravo\n";
+        const QByteArray ok = "HTTP/1.1 200 OK\r\nConnection: close\r\n";
+        const QList<QPair<QByteArray, bool>> replies{
+            {ok + "\r\n" + titl, true},
+            {ok + "Content-Length: 99999999999\r\n\r\n" + titl, false},
+            {ok + "\r\n" + QByteArray(21 * 1024 * 1024, 'x'), false},
+            {ok + "Content-Length: 5000\r\n\r\n" + titl, false},
+        };
+        for (const auto &[reply, good] : replies) {
+            QTcpServer server;
+            QVERIFY(server.listen(QHostAddress::LocalHost));
+            connect(&server, &QTcpServer::newConnection, &server, [&server, reply = reply] {
+                auto *socket = server.nextPendingConnection();
+                connect(socket, &QTcpSocket::readyRead, socket, [socket, reply] {
+                    socket->readAll();
+                    socket->write(reply);
+                    socket->disconnectFromHost();
+                });
+            });
+            QTemporaryDir dir;
+            auto config = Config::defaultsOnly();
+            SubtitleSearch search(config);
+            QSignalSpy finished(&search, &SubtitleSearch::downloadFinished);
+            SubtitleResult r;
+            r.provider = "Podnapisi";
+            r.filename = "Film.srt";
+            r.downloadUrl = QString("http://127.0.0.1:%1/x").arg(server.serverPort());
+            search.download(r, dir.path());
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+            QCOMPARE(finished.first().first().toBool(), good);
+            QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), good ? 1 : 0);
+        }
     }
     void menuThemes()
     {

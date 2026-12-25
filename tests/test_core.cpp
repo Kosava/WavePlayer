@@ -113,6 +113,78 @@ int main(int argc, char **argv)
         assert(firstSubtitleFromZip(archive,nullptr,"","",[](const QStringList &){return 1;})=="123en");
     }
 
+    // Oštećen profil: ostaje sačuvan sa strane, a podešavanja se i dalje pamte
+    for (const QByteArray &broken : {QByteArray("{\"ui\": {\"theme\": "), QByteArray()}) {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("config.json");
+        QFile f(path);
+        assert(f.open(QIODevice::WriteOnly) && f.write(broken) == broken.size());
+        f.close();
+        Config c(path);
+        c.set("audio.volume", 33);
+        assert(c.save() && Config(path).get("audio.volume").toInt() == 33);
+        const auto backups = QDir(dir.path()).entryList({"config.json.corrupt-*"}, QDir::Files);
+        assert(backups.size() == 1);
+        QFile saved(dir.filePath(backups.first()));
+        assert(saved.open(QIODevice::ReadOnly) && saved.readAll() == broken);
+        // Fajl oštećen tokom rada: ne gubi se ono što je već učitano
+        assert(f.open(QIODevice::WriteOnly) && f.write("x") == 1);
+        f.close();
+        c.set("audio.muted", true);
+        assert(c.save() && Config(path).get("audio.volume").toInt() == 33);
+    }
+
+    // Privezak se čita tek kad zatreba, a posle neuspeha se ne pita ponovo
+    {
+        QTemporaryDir dir;
+        const QString log = dir.filePath("log"), program = dir.filePath("secret-tool"), path = dir.filePath("config.json");
+        auto write = [](const QString &file, const QByteArray &text) {
+            QFile f(file);
+            assert(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+        };
+        auto calls = [&] {
+            QFile f(log);
+            return f.open(QIODevice::ReadOnly) ? int(f.readAll().count('\n')) : 0;
+        };
+        auto tool = [&](const QByteArray &body) {
+            write(program, "#!/bin/sh\necho \"$1 $5\" >> '" + log.toUtf8() + "'\n" + body);
+            QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            QFile::remove(log);
+        };
+        const QString original = Config::secretProgram;
+        Config::secretProgram = program;
+        const QByteArray profile = R"({"plugins":{"tmdb":{"api_key":{"keyring":"id-1"}},"subtitle_search":{"api_key":{"keyring":"id-2"}}}})";
+        const QString tmdb = "plugins.tmdb.api_key", os = "plugins.subtitle_search.api_key";
+
+        write(path, profile);
+        tool("echo tajna-$5\n");
+        {
+            Config c(path);
+            c.set("audio.volume", 12);
+            assert(c.save() && calls() == 0);
+            assert(c.get(tmdb).toString() == "tajna-id-1" && c.get(tmdb).toString() == "tajna-id-1" && calls() == 1);
+            assert(c.save() && calls() == 1);
+        }
+        assert(Config(path).get(os).toString() == "tajna-id-2");   // reference su preživele upis
+
+        tool("echo 'privezak je zaključan' >&2\nexit 1\n");
+        {
+            Config c(path);
+            assert(c.get(tmdb).toString().isEmpty() && c.get(os).toString().isEmpty() && calls() == 1);
+            assert(c.save() && calls() == 1);
+        }
+        tool("exit 1\n");   // jedna obrisana stavka ne sprečava čitanje drugih
+        {
+            Config c(path);
+            assert(c.get(tmdb).toString().isEmpty() && c.get(os).toString().isEmpty() && calls() == 2);
+        }
+        tool("echo tajna-$5\n");
+        assert(Config(path).get(tmdb).toString() == "tajna-id-1");
+        QFile f(path);
+        assert(f.open(QIODevice::ReadOnly) && !f.readAll().contains("tajna"));
+        Config::secretProgram = original;
+    }
+
     // ResumeStore: pravila pamćenja
     {
         const QString path = tmp.path() + "/resume.json";
@@ -172,6 +244,11 @@ int main(int argc, char **argv)
         assert(safeFileName("a/b:c?.srt") == "a_b_c_.srt");
         assert(safeFileName("Film.mkv") == "Film.mkv.srt" && safeFileName(".bashrc") == "bashrc.srt");
         assert(safeFileName("../x.ass") == "_x.ass" && safeFileName("...") == "subtitle.srt");
+        for (const QString &part : {QString("Ж"), QString("🎬"), QString("a🎬")}) {
+            const QString name = safeFileName(part.repeated(200) + ".ass");
+            assert(name.toUtf8().size() <= 230 && name.toUtf8().size() > 220 && name.endsWith(".ass"));
+            assert(QString::fromUtf8(name.toUtf8()) == name);   // emodži nije presečen
+        }
         // Neispravna arhiva sa servera: ofseti van fajla ne smeju da obore plejer
         {
             QByteArray cd(46, '\0'), eocd(22, '\0');

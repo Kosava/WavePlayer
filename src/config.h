@@ -23,10 +23,14 @@ public:
 
     QString path() const { return m_path; }
     static QString configDir();
+    static inline QString secretProgram = "/usr/bin/secret-tool";   // test ga zamenjuje
 
 private:
     void load();
-    QJsonObject m_data;
+    QVariant value(const QString &key, const QVariant &def = {}) const;
+    void loadSecret(const QString &key) const;
+    mutable QJsonObject m_data;
+    mutable QStringList m_locked;   // tajne koje još nisu pročitane iz priveska
     mutable QMap<QString,QString> m_refs, m_saved, m_failed;
     mutable QMap<QString,QJsonValue> m_original;
     QString m_path;

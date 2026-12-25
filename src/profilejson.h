@@ -1,4 +1,5 @@
 #pragma once
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -66,10 +67,20 @@ template <class Finish> inline bool save(const QString &path, QJsonObject &base,
             return false;
         const auto doc = QJsonDocument::fromJson(input.readAll());
         if (!doc.isObject()) {
-            qWarning() << "Oštećen profil, upis preskočen" << path;
-            return false;
-        }
-        disk = doc.object();
+            // Oštećen fajl se čuva sa strane, a ova instanca upisuje sve što zna.
+            input.close();
+            const QString stem = path + ".corrupt-" + QDateTime::currentDateTime().toString("yyyyMMdd-hhmmss");
+            QString backup = stem;
+            for (int i = 2; QFileInfo::exists(backup); ++i)
+                backup = stem + "-" + QString::number(i);
+            if (!QFile::rename(path, backup)) {
+                qWarning() << "Oštećen profil, upis preskočen" << path;
+                return false;
+            }
+            qWarning() << "Oštećen profil je sačuvan kao" << backup;
+            disk = base;
+        } else
+            disk = doc.object();
     }
     auto result = merge(base, local, disk);
     finish(result);

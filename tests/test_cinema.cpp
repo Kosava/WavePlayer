@@ -38,6 +38,25 @@ class CinemaTest : public QObject
         QCOMPARE(panel.currentIndex(), 0);
     }
 
+    void nestedPlaylists()
+    {
+        QTemporaryDir dir;
+        auto write = [&](const QString &name, const QByteArray &text) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(text) == text.size());
+        };
+        write("self.m3u", "self.m3u\n");
+        QVERIFY(PlaylistPanel::parseM3u(dir.filePath("self.m3u")).isEmpty());
+        write("a.m3u", "#EXTM3U\n1.mkv\nb.M3U8\n3.mkv\nhttp://example.invalid/x.m3u8\n");
+        write("b.M3U8", "2.mkv\n./a.m3u\nnema.m3u\n");
+        QCOMPARE(PlaylistPanel::parseM3u(dir.filePath("a.m3u")),
+                 QStringList({dir.filePath("1.mkv"), dir.filePath("2.mkv"), dir.filePath("3.mkv"),
+                              "http://example.invalid/x.m3u8"}));
+        for (int i = 0; i < 50; ++i)
+            write(QString("d%1.m3u").arg(i), QString("d%1.m3u\n%2.mkv\n").arg(i + 1).arg(i).toUtf8());
+        QCOMPARE(PlaylistPanel::parseM3u(dir.filePath("d0.m3u")).size(), 17);
+    }
+
     void mpvFrame()
     {
         MpvEngine engine;

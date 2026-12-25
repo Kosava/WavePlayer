@@ -165,6 +165,7 @@ private:
     double m_resumeFloor = 0;
     bool m_torrentPending = false;
     void openMedia(const QString &path, int index, bool fromTorrent);
+    void showProblem(const QString &text);
     QString m_pendingResume;   // fajl koji čeka seek na zapamćenu poziciju
     int m_resumeTick = 0;
     bool m_fullscreen = false;

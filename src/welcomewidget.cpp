@@ -1,4 +1,5 @@
 #include "welcomewidget.h"
+#include "mediautil.h"
 #include "resumestore.h"
 
 #include <QDateTime>
@@ -9,8 +10,9 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSet>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
 
 static const QStringList AUDIO_EXTS = {"mp3", "flac", "ogg", "wav", "m4a", "opus", "aac", "wma"};
 
@@ -251,15 +253,26 @@ void WelcomeWidget::setRecentFiles(const QStringList &paths, const QHash<QString
 {
     clearFileList();
     m_empty->setVisible(paths.isEmpty());
-    // Premešten fajl ostavlja staru putanju; ona se ne prikazuje uz novu. Ostali
+    // Premešten fajl ostavlja staru putanju; ona se ne prikazuje uz novu. Opšta imena
+    // (01.mkv, S01E01.mkv) i različita trajanja znače drugi fajl. Ostali
     // nedostupni ostaju, jer mogu biti na disku koji trenutno nije priključen.
-    QSet<QString> available;
+    QHash<QString, QString> available;
     for (const QString &path : paths)
         if (QFileInfo::exists(path))
-            available.insert(QFileInfo(path).fileName());
+            available.insert(QFileInfo(path).fileName(), path);
+    auto moved = [&progress](const QString &old, const QString &current) {
+        if (current.isEmpty())
+            return false;
+        const QString title = parseMediaFilename(QFileInfo(old).fileName()).title;
+        if (std::none_of(title.begin(), title.end(), [](QChar c) { return c.isLetter(); }))
+            return false;
+        const double a = progress.value(ResumeStore::keyFor(old)).second;
+        const double b = progress.value(ResumeStore::keyFor(current)).second;
+        return a <= 0 || b <= 0 || std::abs(a - b) <= 2;
+    };
     int shown = 0;
     for (const QString &path : paths) {
-        if (!QFileInfo::exists(path) && available.contains(QFileInfo(path).fileName()))
+        if (!QFileInfo::exists(path) && moved(path, available.value(QFileInfo(path).fileName())))
             continue;
         if (++shown > 8)
             break;

@@ -203,5 +203,14 @@ QString safeFileName(QString name)
     static const QStringList SUB_EXTS = {"srt", "ass", "ssa", "sub", "vtt", "smi"};
     if (!SUB_EXTS.contains(QFileInfo(name).suffix().toLower()))
         name += ".srt";
+    // Fajl sistem dozvoljava 255 bajtova; ostatak je za ".2" i privremeni nastavak pri upisu
+    static const int MAX_NAME_BYTES = 230;
+    if (name.toUtf8().size() > MAX_NAME_BYTES) {
+        const QString suffix = "." + QFileInfo(name).suffix();
+        name.chop(suffix.size());
+        while (!name.isEmpty() && (name.toUtf8() + suffix.toUtf8()).size() > MAX_NAME_BYTES)
+            name.chop(name.size() > 1 && name.back().isLowSurrogate() ? 2 : 1);
+        name = name.trimmed() + suffix;
+    }
     return name;
 }

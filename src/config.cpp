@@ -89,18 +89,30 @@ static const QStringList secrets = {
     "plugins.subtitle_search.api_key", "plugins.subtitle_search.subdl_api_key", "plugins.tmdb.api_key"
 };
 
-static QString secretTool(const QString &action, const QString &id, const QString &value = {})
+// Ako je privezak zaključan, sistem traži lozinku i čeka se korisnik.
+static const int SECRET_TIMEOUT_MS = 30000;
+
+// unavailable: privezak ne odgovara ili je korisnik odbio, pa ne vredi pitati ponovo.
+static QString secretTool(const QString &action, const QString &id, const QString &value = {}, bool *unavailable = nullptr)
 {
+    if (unavailable) *unavailable = false;
     QProcess process;
     QStringList args{action};
     if (action == "store") args << "--label=WavePlayer";
     args << "application" << "WavePlayer" << "id" << id;
-    process.start("/usr/bin/secret-tool",args);
-    if (!process.waitForStarted(1000)) return {};
+    process.start(Config::secretProgram,args);
+    if (!process.waitForStarted(1000)) {
+        if (unavailable) *unavailable = true;
+        return {};
+    }
     if (action == "store") process.write(value.toUtf8());
     process.closeWriteChannel();
-    if (!process.waitForFinished(4000) || process.exitStatus() != QProcess::NormalExit || process.exitCode())
+    const bool finished = process.waitForFinished(SECRET_TIMEOUT_MS);
+    if (!finished || process.exitStatus() != QProcess::NormalExit || process.exitCode()) {
+        // Nepostojeća stavka daje samo izlazni kod, bez poruke.
+        if (unavailable) *unavailable = !finished || !process.readAllStandardError().trimmed().isEmpty();
         return {};
+    }
     if (action != "lookup") return "ok";
     auto bytes = process.readAllStandardOutput();
     if (bytes.endsWith('\n')) bytes.chop(1);
@@ -111,18 +123,19 @@ bool Config::save() const
 {
     if (m_path.isEmpty()) return false;
     auto local = m_data;
-    bool complete = true;
+    bool complete = true, unavailable = false;
     QStringList obsolete;
     auto refs = m_refs;
     auto saved = m_saved;
     for (const auto &key : secrets) {
-        const auto value = get(key).toString();
+        const auto value = this->value(key).toString();   // nepročitana tajna ostaje u privesku
         const auto old = refs.value(key);
         if (value != saved.value(key) || (value.isEmpty() && m_original.value(key).isString() && !m_original.value(key).toString().isEmpty())) {
             QString id;
             if (!value.isEmpty()) {
                 id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-                if (m_failed.value(key) == value || secretTool("store",id,value).isEmpty() || secretTool("lookup",id) != value) {
+                if (unavailable || m_failed.value(key) == value || secretTool("store",id,value,&unavailable).isEmpty()
+                    || secretTool("lookup",id,{},&unavailable) != value) {
                     complete = false;
                     m_failed[key] = value;
                     setPath(local,key.split('.'),m_original.value(key));
@@ -145,7 +158,7 @@ bool Config::save() const
     m_saved = saved;
     m_refs = refs;
     for (const auto &key : secrets)
-        if (saved.value(key) == get(key).toString())
+        if (saved.value(key) == value(key).toString())
             m_original[key] = refs.value(key).isEmpty() ? QJsonValue("") : QJsonValue(QJsonObject{{"keyring",refs.value(key)}});
     for (const auto &id : obsolete) secretTool("clear",id);
     if (!complete) qWarning() << "Sistemski privezak nije dostupan. Novi ključevi važe samo u ovoj sesiji.";
@@ -181,8 +194,9 @@ void Config::load()
         const auto id = raw.toMap().value("keyring").toString();
         if (!id.isEmpty()) {
             m_refs[key] = id;
-            m_saved[key] = secretTool("lookup",id);
-            set(key,m_saved[key]);
+            m_saved[key] = "";
+            set(key,"");
+            m_locked << key;   // čita se tek kad zatreba, da pokretanje ne čeka privezak
         } else if (!raw.toString().isEmpty()) migrate = true;
     }
     auto files = recentFiles();
@@ -198,7 +212,27 @@ void Config::load()
     }
 }
 
+void Config::loadSecret(const QString &key) const
+{
+    m_locked.removeAll(key);
+    bool unavailable = false;
+    const QString secret = secretTool("lookup", m_refs.value(key), {}, &unavailable);
+    if (unavailable) {
+        qWarning() << "Sistemski privezak nije dostupan. Sačuvani ključevi se ne koriste do ponovnog pokretanja.";
+        m_locked.clear();
+    }
+    m_saved[key] = secret;
+    setPath(m_data, key.split('.'), secret);
+}
+
 QVariant Config::get(const QString &key, const QVariant &def) const
+{
+    if (m_locked.contains(key))
+        loadSecret(key);
+    return value(key, def);
+}
+
+QVariant Config::value(const QString &key, const QVariant &def) const
 {
     QJsonValue v = m_data;
     for (const QString &k : key.split('.')) {
@@ -212,6 +246,7 @@ QVariant Config::get(const QString &key, const QVariant &def) const
 void Config::set(const QString &key, const QVariant &value)
 {
     m_failed.remove(key);
+    m_locked.removeAll(key);
     setPath(m_data, key.split('.'), QJsonValue::fromVariant(value));
 }
 

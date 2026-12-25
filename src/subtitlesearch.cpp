@@ -16,6 +16,8 @@
 #include <QUrlQuery>
 #include <algorithm>
 
+static const qint64 MAX_RESPONSE = 20 * 1024 * 1024;   // arhiva sa titlovima nikad nije ovolika
+
 // Isti User-Agent kao Python verzija — OpenSubtitles API ključ je vezan za ime aplikacije
 static const QByteArray USER_AGENT = "WavePlayer v1.0";
 static const QString OS_API = "https://api.opensubtitles.com/api/v1";
@@ -106,6 +108,14 @@ void SubtitleSearch::send(const QUrl &url, const Headers &headers, const QByteAr
         req.setSslConfiguration(ssl);
     }
     QNetworkReply *reply = verb == "GET" ? m_net.get(req) : m_net.post(req, body);
+    auto limit = [reply](qint64 size) {
+        if (size > MAX_RESPONSE && !reply->property("tooLarge").toBool()) {
+            reply->setProperty("tooLarge", true);
+            reply->abort();
+        }
+    };
+    connect(reply, &QNetworkReply::downloadProgress, reply, [limit](qint64, qint64 total) { limit(total); });
+    connect(reply, &QNetworkReply::readyRead, reply, [limit, reply] { limit(reply->bytesAvailable()); });
     connect(reply, &QNetworkReply::finished, this, [=, this] {
         reply->deleteLater();
         if (gen != m_generation) return;
@@ -123,11 +133,15 @@ void SubtitleSearch::send(const QUrl &url, const Headers &headers, const QByteAr
             if (reply->error() == QNetworkReply::SslHandshakeFailedError) problem = "nije uspostavljena TLS veza";
             if (reply->error() == QNetworkReply::TimeoutError || reply->error() == QNetworkReply::OperationCanceledError)
                 problem = "isteklo vreme za odgovor";
+            if (reply->property("tooLarge").toBool()) problem = "odgovor je veći od 20 MB";
             if (status == 429) problem = "previše zahteva, pokušaj kasnije";
             if (!(url.host() == "kodi.titlovi.com" && status == 401))
                 m_errors << url.host() + ": " + problem;
         }
-        done(reply->error() == QNetworkReply::NoError ? status : (status ? status : -1), reply->readAll());
+        // Prekinut odgovor ima HTTP 200, ali nepotpun sadržaj, pa ne sme da prođe kao uspeh.
+        // Brz odgovor može da stigne ceo pre nego što se ograničenje proveri.
+        const bool ok = reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= MAX_RESPONSE;
+        done(ok || status >= 300 ? status : -1, reply->readAll());
     });
 }
 
@@ -580,7 +594,8 @@ void SubtitleSearch::fetchAndSave(const SubtitleResult &r, const QString &destDi
 {
     send(QUrl(url), headers, "GET", {}, [=, this](int status, const QByteArray &content) {
         if (status < 200 || status >= 300 || content.isEmpty()) {
-            emit downloadFinished(false, QString("Neuspelo preuzimanje titla (HTTP %1)").arg(status));
+            emit downloadFinished(false, status < 0 ? QString("Titl nije preuzet: veza je prekinuta ili je fajl veći od 20 MB.")
+                                                    : QString("Neuspelo preuzimanje titla (HTTP %1)").arg(status));
             return;
         }
         // Server ponekad vrati HTML stranicu (limit, prijava, captcha) sa HTTP 200

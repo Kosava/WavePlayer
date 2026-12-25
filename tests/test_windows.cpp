@@ -94,6 +94,15 @@ private slots:
         QVERIFY(names[0]->mapTo(&window, QPoint(names[0]->width(), 0)).x() < window.width());
         // Redovi zadržavaju punu visinu i ne preklapaju se.
         QTRY_VERIFY(names[1]->mapTo(&window, QPoint()).y() - names[0]->mapTo(&window, QPoint()).y() >= 52);
+        // Ista imena u drugim folderima nisu isti fajl.
+        for (const QString &same : {QString("01.mkv"), QString("S01E01.mkv"), QString("Epizoda.mkv")}) {
+            QFile other(dir.filePath(same));
+            QVERIFY(other.open(QIODevice::WriteOnly));
+            const QString missing = "/disk/" + same;
+            welcome->setRecentFiles({missing, other.fileName()}, {{missing, {60, 1200}}, {other.fileName(), {60, 1500}}});
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // prethodni redovi
+            QCOMPARE(welcome->findChildren<ClickableFrame *>("recentItem").size(), 2);
+        }
         if (qEnvironmentVariableIsSet("WAVE_WELCOME_FRAME"))
             window.grab().save(qEnvironmentVariable("WAVE_WELCOME_FRAME"));
     }

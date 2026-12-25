@@ -386,6 +386,7 @@ void MainWindow::openMedia(const QString &path, int index, bool fromTorrent)
         const QStringList entries = PlaylistPanel::parseM3u(path);
         if (entries.isEmpty()) {
             qWarning() << "M3U playlist je prazan:" << path;
+            showProblem("Plejlista je prazna ili nije čitljiva:\n" + path);
             return;
         }
         onFilesAdded(entries);
@@ -399,6 +400,7 @@ void MainWindow::openMedia(const QString &path, int index, bool fromTorrent)
     if (!m_engine->load(path, !m_config.get("playback.auto_play", true).toBool())) {
         if (index >= 0) m_playlist->setCurrent(m_playlist->currentIndex());
         qWarning() << "Neuspešno učitavanje medija";
+        showProblem(m_engine->lastError());
         return;
     }
     hideOsdInfo();
@@ -433,6 +435,19 @@ void MainWindow::openMedia(const QString &path, int index, bool fromTorrent)
     m_config.save();
     refreshWelcome();
     setFocus();
+}
+
+void MainWindow::showProblem(const QString &text)
+{
+    if (m_engine->state() != PlaybackState::Stopped) {
+        m_overlay->showTitle("❌ " + text, 4000);
+        return;
+    }
+    // OSD se ne vidi dok mpv nema video. open() ne blokira MPRIS i druge pozivaoce.
+    auto *box = new QMessageBox(QMessageBox::Warning, "WavePlayer", text, QMessageBox::Ok, this);
+    box->setTextFormat(Qt::PlainText);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
 }
 
 void MainWindow::addToPlaylist(const QStringList &paths)
