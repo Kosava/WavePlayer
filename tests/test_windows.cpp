@@ -1,5 +1,10 @@
 #include "frameless.h"
 #include "titlebar.h"
+#include "themes.h"
+#include "welcomewidget.h"
+#include <QLabel>
+#include <QTemporaryDir>
+#include <QVBoxLayout>
 #include <QtTest>
 
 class WindowTest : public QObject {
@@ -41,6 +46,56 @@ private slots:
         QTest::mouseDClick(&title, Qt::LeftButton, {}, start);
         QTRY_VERIFY(!window.isMaximized());
         QVERIFY(border->isVisible());
+    }
+
+    // Glavni prozor je providan, pa početni ekran mora sam da nacrta pozadinu.
+    void welcomeIsOpaque()
+    {
+        QWidget window(nullptr, Qt::FramelessWindowHint);
+        window.setAttribute(Qt::WA_TranslucentBackground);
+        window.setStyleSheet(getStylesheet("cyber_teal"));
+        window.resize(900, 700);
+        WelcomeWidget welcome(&window);
+        welcome.resize(window.size());
+        window.show();
+        QTRY_VERIFY(window.isVisible());
+        QImage frame(window.size(), QImage::Format_ARGB32_Premultiplied);
+        frame.fill(Qt::transparent);
+        window.render(&frame, {}, {}, QWidget::DrawChildren);
+        for (const QPoint &p : {QPoint(10, 10), QPoint(450, 20), QPoint(890, 690)})
+            QCOMPARE(frame.pixelColor(p), parseColor(getTheme("cyber_teal")["bg_primary"]));
+    }
+
+    void recentFiles()
+    {
+        QTemporaryDir dir;
+        const QString name = "Film.sa.veoma.dugackim.imenom.koje.ne.staje.u.red.2025.1080p.WEBRip.x264.AAC5.1-[GRUPA].mkv";
+        QFile file(dir.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("x") == 1);
+        file.close();
+        QWidget window;
+        window.setStyleSheet(getStylesheet("cyber_teal"));
+        auto *layout = new QVBoxLayout(&window);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto *welcome = new WelcomeWidget;
+        layout->addWidget(welcome);
+        window.resize(800, 800);
+        // Stara putanja istog filma se izostavlja, a nepoznat nedostupan fajl ostaje.
+        welcome->setRecentFiles({"/nema/" + name, file.fileName(), "/disk/Drugi.mkv"}, {});
+        window.show();
+        QTRY_VERIFY(window.isVisible());
+        const auto names = welcome->findChildren<QLabel *>("recentName");
+        QCOMPARE(names.size(), 2);
+        QCOMPARE(names[0]->text(), name);
+        QCOMPARE(names[1]->text(), QString("Drugi.mkv"));
+        const auto meta = welcome->findChildren<QLabel *>("recentMeta");
+        QVERIFY(!meta[0]->text().contains("nije dostupan") && meta[1]->text().contains("nije dostupan"));
+        QTRY_VERIFY(names[0]->width() > 500);
+        QVERIFY(names[0]->mapTo(&window, QPoint(names[0]->width(), 0)).x() < window.width());
+        // Redovi zadržavaju punu visinu i ne preklapaju se.
+        QTRY_VERIFY(names[1]->mapTo(&window, QPoint()).y() - names[0]->mapTo(&window, QPoint()).y() >= 52);
+        if (qEnvironmentVariableIsSet("WAVE_WELCOME_FRAME"))
+            window.grab().save(qEnvironmentVariable("WAVE_WELCOME_FRAME"));
     }
 };
 QTEST_MAIN(WindowTest)

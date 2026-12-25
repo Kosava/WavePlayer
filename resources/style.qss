@@ -472,7 +472,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none;
 #welcomeSubtitle {
     font-size: 15px;
     font-weight: 300;
-    color: {text_muted};
+    color: {text_secondary};
     font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
 }
 
@@ -497,7 +497,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none;
 
 #welcomeCardDesc {
     font-size: 12px;
-    color: {text_muted};
+    color: {text_secondary};
     font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
 }
 
@@ -554,19 +554,19 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none;
 
 #recentMeta, #recentTime {
     font-size: 11px;
-    color: {text_muted};
+    color: {text_secondary};
     font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
 }
 
 #recentEmpty {
     font-size: 13px;
-    color: {text_muted};
+    color: {text_secondary};
     padding: 16px;
     font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
 }
 
 #welcomeDropHint {
     font-size: 12px;
-    color: {text_muted};
+    color: {text_secondary};
     font-family: 'Segoe UI', 'SF Pro Display', sans-serif;
 }

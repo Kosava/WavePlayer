@@ -6,8 +6,10 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSet>
 #include <QVBoxLayout>
 
 static const QStringList AUDIO_EXTS = {"mp3", "flac", "ogg", "wav", "m4a", "opus", "aac", "wma"};
@@ -27,6 +29,22 @@ static QLabel *label(const QString &text, const char *name)
     l->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     return l;
 }
+
+// Ime fajla koje popunjava širinu, a višak skraćuje sa „…”
+class ElidedLabel : public QLabel {
+public:
+    using QLabel::QLabel;
+    QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setPen(palette().color(QPalette::WindowText));
+        painter.drawText(contentsRect(), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+                         fontMetrics().elidedText(text(), Qt::ElideRight, contentsRect().width()));
+    }
+};
 
 static ClickableFrame *modeCard(const QString &icon, const QString &title, const QString &desc, const QString &hotkey)
 {
@@ -101,13 +119,14 @@ static ClickableFrame *recentItem(const QString &path, const std::optional<QPair
     auto *info = new QVBoxLayout;
     info->setContentsMargins(0, 0, 0, 0);
     info->setSpacing(1);
-    auto *name = label(fi.fileName(), "recentName");
-    name->setMaximumWidth(400);
+    auto *name = new ElidedLabel(fi.fileName());
+    name->setObjectName("recentName");
+    name->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    item->setToolTip(path);
     info->addWidget(name);
 
     QString meta = audio ? "Audio" : "Video";
-    if (fi.exists())
-        meta += " • " + sizeText(fi.size());
+    meta += " • " + (fi.exists() ? sizeText(fi.size()) : "fajl nije dostupan");
     if (resume) {
         const auto [pos, dur] = *resume;
         const int pct = dur > 0 ? int(pos / dur * 100) : 0;
@@ -125,6 +144,7 @@ static ClickableFrame *recentItem(const QString &path, const std::optional<QPair
 WelcomeWidget::WelcomeWidget(QWidget *parent) : QWidget(parent)
 {
     setObjectName("welcomeWidget");
+    setAttribute(Qt::WA_StyledBackground);   // bez ovoga Qt ne crta pozadinu iz teme, pa se vidi desktop
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
 
@@ -231,7 +251,18 @@ void WelcomeWidget::setRecentFiles(const QStringList &paths, const QHash<QString
 {
     clearFileList();
     m_empty->setVisible(paths.isEmpty());
-    for (const QString &path : paths.mid(0, 8)) {   // najviše 8
+    // Premešten fajl ostavlja staru putanju; ona se ne prikazuje uz novu. Ostali
+    // nedostupni ostaju, jer mogu biti na disku koji trenutno nije priključen.
+    QSet<QString> available;
+    for (const QString &path : paths)
+        if (QFileInfo::exists(path))
+            available.insert(QFileInfo(path).fileName());
+    int shown = 0;
+    for (const QString &path : paths) {
+        if (!QFileInfo::exists(path) && available.contains(QFileInfo(path).fileName()))
+            continue;
+        if (++shown > 8)
+            break;
         const QString key = ResumeStore::keyFor(path);
         auto *item = recentItem(path, progress.contains(key) ? std::optional(progress.value(key)) : std::nullopt);
         connect(item, &ClickableFrame::clicked, this, [this, path] { emit fileSelected(path); });
